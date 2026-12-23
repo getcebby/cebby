@@ -6,7 +6,7 @@ import EventRow from '../components/EventRow.astro';
 ---
 
 <Layout title="Saved events — cebby" showFooter={true}>
-    <AppHeader title="Saved" />
+    <AppHeader title="Saved" place="cove" />
 
     <main class="page">
         <div id="savedEventsContainer">
@@ -77,6 +77,10 @@ import EventRow from '../components/EventRow.astro';
             'over',
             over.sort((a, b) => start(b) - start(a)),
         );
+        // One boat in the header for each event still ahead.
+        document.querySelectorAll<HTMLElement>('[data-boat]').forEach((boat) => {
+            boat.toggleAttribute('data-moored', Number(boat.dataset.boat) < ahead.length);
+        });
         empty.hidden = ahead.length > 0;
         empty.querySelector('[data-title]')!.textContent =
             over.length > 0 ? 'Nothing saved for later' : 'Nothing saved yet';

@@ -8,15 +8,24 @@
  */
 import { moonPath, sceneAt } from '../lib/sky';
 import { sceneVars } from '../lib/sky-vars';
+import { monthScene } from '../lib/months';
+import type { Place } from '../lib/places';
 import { skyline } from '../lib/skyline';
+import SkyPlace from './SkyPlace.astro';
 
 interface Props {
     /** The moment to show. Leave out for "now", which the browser keeps current. */
     at?: string | Date;
+    /** What stands in front of the sky. The bridge is the homepage's, and the default. */
+    place?: Place;
+    /** For the 'month' place: which one, 1 to 12. */
+    month?: number;
     class?: string;
 }
 
-const { at, class: className } = Astro.props;
+const { at, place = 'bridge', month = 1, class: className } = Astro.props;
+/** These have ground in front, so no water shows. */
+const onLand = place === 'itpark' || place === 'street' || (place === 'month' && monthScene(month).ground !== 'sea');
 const moment = at ? new Date(at).getTime() : Date.now();
 const scene = sceneAt(moment);
 const { hills, city, bridge } = skyline;
@@ -40,37 +49,54 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         <path d={moonPath(scene.moon.phase, 26)} fill="#fdf6e3" data-moon></path>
     </svg>
 
-    <svg class="sky-land sky-hills" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-        <path id="sky-hills" d={hills} fill="var(--land-far)"></path>
-        {tiles.map((t) => <use href="#sky-hills" transform={t} />)}
-    </svg>
-    <svg class="sky-land sky-city" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-        <g id="sky-city">
-            <g id="sky-city-tile">
-                <path d={city.towers} fill="var(--land-mid)"></path>
-                {city.windows.map((d, i) => <path d={d} class={`sky-lit sky-lit-${i}`} />)}
-            </g>
-            {tiles.map((t) => <use href="#sky-city-tile" transform={t} />)}
-        </g>
-    </svg>
-    <svg class="sky-land sky-bridge" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-        <g id="sky-bridge">
-            <path d={bridge.cables} class="sky-cables"></path>
-            <path d={bridge.solid} fill="var(--land-near)"></path>
-            <path d={bridge.lamps} class="sky-lit sky-lit-0"></path>
-        </g>
-    </svg>
+    {
+        place === 'bridge' && (
+            <>
+                <svg class="sky-land sky-hills" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                    <path id="sky-hills" d={hills} fill="var(--land-far)" />
+                    {tiles.map((t) => (
+                        <use href="#sky-hills" transform={t} />
+                    ))}
+                </svg>
+                <svg class="sky-land sky-city" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                    <g id="sky-city">
+                        <g id="sky-city-tile">
+                            <path d={city.towers} fill="var(--land-mid)" />
+                            {city.windows.map((d, i) => (
+                                <path d={d} class={`sky-lit sky-lit-${i}`} />
+                            ))}
+                        </g>
+                        {tiles.map((t) => (
+                            <use href="#sky-city-tile" transform={t} />
+                        ))}
+                    </g>
+                </svg>
+                <svg class="sky-land sky-bridge" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                    <g id="sky-bridge">
+                        <path d={bridge.cables} class="sky-cables" />
+                        <path d={bridge.solid} fill="var(--land-near)" />
+                        <path d={bridge.lamps} class="sky-lit sky-lit-0" />
+                    </g>
+                </svg>
+            </>
+        )
+    }
 
-    <div class="sky-water">
-        <div class="sky-ripple">
-            <svg class="sky-land sky-mirror" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-                <use href="#sky-city"></use>
-                <use href="#sky-bridge"></use>
-            </svg>
-        </div>
+    <div class="sky-water" hidden={onLand}>
+        {
+            place === 'bridge' && (
+                <div class="sky-ripple">
+                    <svg class="sky-land sky-mirror" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                        <use href="#sky-city" />
+                        <use href="#sky-bridge" />
+                    </svg>
+                </div>
+            )
+        }
         <div class="sky-glint sky-glint-sun"></div>
         <div class="sky-glint sky-glint-moon"></div>
     </div>
+    {place !== 'bridge' && <SkyPlace place={place} month={month} />}
 </div>
 
 <style>
@@ -187,6 +213,9 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         inset: 78% 0 0;
         overflow: hidden;
         background: linear-gradient(to bottom, var(--water-0), var(--water-1) 72%);
+    }
+    .sky-water[hidden] {
+        display: none;
     }
     .sky-mirror {
         bottom: auto;

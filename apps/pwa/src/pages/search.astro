@@ -61,7 +61,7 @@ const metaDescription = query
         />
     </Fragment>
 
-    <AppHeader title="Search" showSearch={false} />
+    <AppHeader title="Search" showSearch={false} place="lighthouse" />
 
     <main class="page">
         <form id="search-form" class="field" method="get" action="/search" role="search">
@@ -243,6 +243,7 @@ const metaDescription = query
         if (!query) return show('start');
 
         form.classList.add('is-busy');
+        sweep();
         root.setAttribute('aria-busy', 'true');
         let answer: Answer;
         try {
@@ -266,6 +267,17 @@ const metaDescription = query
             return show('none');
         }
         showResults(query, answer);
+    }
+
+    /** The lighthouse in the header looks across the water once per search. */
+    function sweep() {
+        const beam = document.querySelector('.beam');
+        if (!beam || beam.getAnimations().length > 0) return;
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        beam.animate(
+            { transform: ['rotate(0deg)', 'rotate(24deg)', 'rotate(-14deg)', 'rotate(0deg)'] },
+            { duration: 1800, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },
+        );
     }
 
     const searchNow = () => {

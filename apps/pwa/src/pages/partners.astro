@@ -109,7 +109,7 @@ const removeHref = mail('Remove a community from Cebby', [
         <script is:inline type="application/ld+json" set:html={jsonForScript(partnersJsonLd)} />
     </Fragment>
 
-    <AppHeader title="Communities" />
+    <AppHeader title="Communities" place="street" />
 
     <main class="page">
         {
@@ -189,10 +189,10 @@ const removeHref = mail('Remove a community from Cebby', [
             <h2>Run a Cebu tech community?</h2>
             <div>
                 <p>
-                    Cebby partners with communities so their events show up properly here. Keep posting on Luma,
-                    Eventbrite, Meetup or Facebook as you already do. We work with you to get the details right, and
-                    your events carry the <strong class="partner-word">Cebby partner</strong> label, our strongest sign that
-                    a listing is real.
+                    Cebby partners with communities so their events show up properly here. You keep posting on Luma,
+                    Eventbrite, Meetup or Facebook as you already do, and your events get the <strong
+                        class="partner-word">Cebby partner</strong
+                    > badge. <a href="/how-cebby-verifies-events#badges" class="text-link">What the badges mean</a>
                 </p>
                 <a href={partnerHref} class="btn btn-main">Partner with Cebby</a>
                 <p>

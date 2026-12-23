@@ -3,6 +3,7 @@
  * The top of every page but the homepage: the sky as it is right now, with the
  * page's name in it. The page below is the ground (styles/ground.css).
  */
+import type { Place } from '../lib/places';
 import SkyScene from './SkyScene.astro';
 
 interface Props {
@@ -10,13 +11,17 @@ interface Props {
     /** 'p' when the page's own h1 is further down, as on Status. */
     titleTag?: 'h1' | 'p';
     showSearch?: boolean;
+    /** The main pages each have their own place; the rest share the bridge. */
+    place?: Place;
+    /** For the 'month' place: which one, 1 to 12. */
+    month?: number;
 }
 
-const { title, titleTag: Title = 'h1', showSearch = true } = Astro.props;
+const { title, titleTag: Title = 'h1', showSearch = true, place = 'bridge', month } = Astro.props;
 ---
 
 <header class="app-header">
-    <SkyScene class="app-header-sky" />
+    <SkyScene place={place} month={month} class={`app-header-sky ${place === 'bridge' ? '' : 'has-place'}`} />
     <div class="app-header-inner">
         <div class="app-header-bar">
             <a href="/" class="press-sm wordmark-link leading-none" aria-label="cebby, home">
@@ -63,6 +68,20 @@ const { title, titleTag: Title = 'h1', showSearch = true } = Astro.props;
     }
     .app-header :global(.app-header-sky) {
         --land-height: 68px;
+    }
+    .app-header :global(.app-header-sky.has-place) {
+        --land-height: 118px;
+    }
+    /* Keeps the Sun and the Moon off the words. On a phone the free spot is next to
+       the wordmark, so they stay there and go down fast once they are low. On a
+       wider screen it is the sky between the title and the buttons. */
+    .app-header :global(:is(.sky-sun, .sky-sun-glow, .sky-glint-sun)) {
+        --x: calc(40 + (var(--sun-x) - 50) * 0.1);
+        --y: calc(17 + max(0, var(--sun-y) - 55) * 2.6);
+    }
+    .app-header :global(:is(.sky-moon, .sky-glint-moon)) {
+        --x: calc(40 + (var(--moon-x) - 50) * 0.1);
+        --y: calc(17 + max(0, var(--moon-y) - 55) * 2.6);
     }
     .app-header-inner {
         position: relative;
@@ -131,6 +150,17 @@ const { title, titleTag: Title = 'h1', showSearch = true } = Astro.props;
         }
         .app-header :global(.app-header-sky) {
             --land-height: 96px;
+        }
+        .app-header :global(.app-header-sky.has-place) {
+            --land-height: 186px;
+        }
+        .app-header :global(:is(.sky-sun, .sky-sun-glow, .sky-glint-sun)) {
+            --x: calc(61 + (var(--sun-x) - 50) * 0.26);
+            --y: max(18, var(--sun-y));
+        }
+        .app-header :global(:is(.sky-moon, .sky-glint-moon)) {
+            --x: calc(61 + (var(--moon-x) - 50) * 0.26);
+            --y: max(18, var(--moon-y));
         }
         .app-header-title {
             margin-top: 1.25rem;

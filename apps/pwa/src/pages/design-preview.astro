@@ -6,6 +6,8 @@ import AppHeader from '../components/AppHeader.astro';
 import CommunityLogo from '../components/CommunityLogo.astro';
 import EventRow from '../components/EventRow.astro';
 import EventDate from '../components/EventDate.astro';
+import SkyScene from '../components/SkyScene.astro';
+import { monthScene } from '../lib/months';
 import type { EventFromDB } from '../types/database';
 
 const colors = [
@@ -15,6 +17,7 @@ const colors = [
     ['--violet', 'Main button, links, what is active'],
     ['--line', 'Between one thing and the next'],
 ];
+const months = Array.from({ length: 12 }, (_, i) => i + 1);
 const dates = ['2026-12-29', '2027-01-01', '2025-03-04'];
 const sample = (start: string, over: Partial<EventFromDB> = {}) =>
     ({
@@ -102,6 +105,27 @@ const sample = (start: string, over: Partial<EventFromDB> = {}) =>
                 <div class="actions"><button type="button" class="btn btn-main">The next step</button></div>
             </div>
         </section>
+
+        <section>
+            <h2>The calendar's month scenes, at dusk</h2>
+            <ul class="scenes">
+                {
+                    months.map((month) => (
+                        <li>
+                            <div class="scene">
+                                <SkyScene
+                                    place="month"
+                                    month={month}
+                                    at="2027-01-15T18:02:00+08:00"
+                                    class="scene-sky"
+                                />
+                            </div>
+                            {monthScene(month).name}
+                        </li>
+                    ))
+                }
+            </ul>
+        </section>
     </main>
 </Layout>
 
@@ -116,6 +140,26 @@ const sample = (start: string, over: Partial<EventFromDB> = {}) =>
         height: 2.5rem;
         border-radius: 12px;
         box-shadow: inset 0 0 0 1px var(--line);
+    }
+    .scenes {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+        gap: 1.5rem;
+        margin-top: 1.5rem;
+        font-weight: 600;
+    }
+    .scene {
+        position: relative;
+        height: 12rem;
+        margin-bottom: 0.5rem;
+        overflow: hidden;
+        border-radius: 16px;
+    }
+    .scene :global(.scene-sky) {
+        --land-height: 110px;
+    }
+    .scene :global(.place) {
+        margin-left: -72px;
     }
     .tiles {
         display: flex;
