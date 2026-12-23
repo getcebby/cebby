@@ -2,16 +2,17 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
-import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import SaveEventButton from '../../components/SaveEventButton.astro';
-import EventCard from '../../components/EventCard.astro';
+import EventRow from '../../components/EventRow.astro';
 import SkyScene from '../../components/SkyScene.astro';
+import CommunityLogo from '../../components/CommunityLogo.astro';
 import EventMap from '../../components/EventMap.astro';
 import { resolveVenue } from '../../data/venues';
 import RsvpButton from '../../components/RsvpButton.astro';
 import SEO from '../../components/SEO.astro';
-import { getEventTimeDisplay } from '../../utils/date';
+import { isOnline } from '../../lib/event-row';
+import { liveParts, whenParts } from '../../lib/when';
 import { addUtmParameters } from '../../utils/utm';
 import {
     getCanonicalSource,
@@ -19,16 +20,8 @@ import {
     getPrimaryOrganizer,
     getSecondarySourceLinks,
 } from '../../lib/event-attribution';
-import {
-    formatLastChecked,
-    getEventTrustSignal,
-    getLastCheckedAt,
-    getSourceDomain,
-    getTrustPillClass,
-} from '../../lib/event-trust';
+import { formatLastChecked, getEventTrustSignal, getLastCheckedAt, getSourceDomain } from '../../lib/event-trust';
 import { Image } from 'astro:assets';
-import { PUBLIC_SUPABASE_URL } from 'astro:env/client';
-import { SUPABASE_SERVICE_ROLE_KEY } from 'astro:env/server';
 import type { EventFromDB } from '../../types/database';
 
 import { jsonForScript, renderDescription } from '../../lib/safe-html';
@@ -43,11 +36,9 @@ const isNumericId = /^\d+$/.test(slug!);
 //     back-reference (PGRST201).
 const EVENT_SELECT = `
     *,
-    organizers:event_organizers(role,position,accounts(*,organizations(id,name,verified_at,accounts(account_id,name,is_verified,ingest_kind)))),
+    organizers:event_organizers(role,position,accounts(*,organizations(id,name,verified_at,accounts(account_id,name,primary_photo,is_verified,ingest_kind)))),
     source_links:event_source_links!event_source_links_event_id_fkey(id,source,source_id,url,ingest_kind,scraped_at)
 `;
-
-const supabaseServiceRole = createClient(PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
 let event: EventFromDB | null = null;
 let error: unknown = null;
@@ -59,17 +50,15 @@ if (isNumericId) {
 } else {
     const slugResult = await supabase
         .from('events')
-        .select(`*,event_slugs!inner(),organizers:event_organizers(role,position,accounts(*,organizations(id,name,verified_at,accounts(account_id,name,is_verified,ingest_kind)))),source_links:event_source_links!event_source_links_event_id_fkey(id,source,source_id,url,ingest_kind,scraped_at)`)
+        .select(
+            `*,event_slugs!inner(),organizers:event_organizers(role,position,accounts(*,organizations(id,name,verified_at,accounts(account_id,name,primary_photo,is_verified,ingest_kind)))),source_links:event_source_links!event_source_links_event_id_fkey(id,source,source_id,url,ingest_kind,scraped_at)`,
+        )
         .eq('event_slugs.slug', slug!)
         .single();
 
     if (slugResult.error || !slugResult.data) {
         const eventId = slug?.split('--')[1];
-        const idResult = await supabase
-            .from('events')
-            .select(EVENT_SELECT)
-            .eq('id', parseInt(eventId!, 10))
-            .single();
+        const idResult = await supabase.from('events').select(EVENT_SELECT).eq('id', parseInt(eventId!, 10)).single();
         event = idResult.data as unknown as EventFromDB | null;
         error = idResult.error;
     } else {
@@ -89,7 +78,6 @@ const secondarySources = getSecondarySourceLinks(event);
 const trustSignal = getEventTrustSignal(event);
 const lastChecked = formatLastChecked(getLastCheckedAt(event), true);
 const sourceDomain = getSourceDomain(canonicalSource);
-const formattedDate = event.start_time ? getEventTimeDisplay(event.start_time, event.end_time || undefined) : '';
 const ogImage = event?.cover_photo || '/og.png';
 const eventForServiceComponents = event as any;
 
@@ -99,15 +87,16 @@ const endTime = event.end_time ? new Date(event.end_time) : null;
 const hasStarted = now > startTime;
 const hasEnded = endTime ? now > endTime : hasStarted && now > new Date(startTime.getTime() + 4 * 60 * 60 * 1000);
 const deadlinePassed = event.registration_deadline && now > new Date(event.registration_deadline);
-const registrationEnabled = event.registration_enabled;
-const registrationClosed = registrationEnabled && (hasStarted || deadlinePassed);
 
 // Detail page is always-on (inline style bypasses the global Layout
 // observer's viewport gate). The list-page side is what's gated.
 const vt = (slot: string) => `view-transition-name: event-${slot}-${event.id}`;
 
-const day = startTime.getDate().toString().padStart(2, '0');
-const month = startTime.toLocaleString('default', { month: 'short' });
+// Close to today the year goes without saying.
+const farAway = Math.abs(startTime.getTime() - now.getTime()) > 300 * 86_400_000;
+const year = farAway ? startTime.toLocaleString('en-US', { year: 'numeric', timeZone: 'Asia/Manila' }) : null;
+const when =
+    hasStarted && !hasEnded ? liveParts(event.start_time, event.end_time) : whenParts(event.start_time, event.end_time);
 
 const { data: relatedEvents } = await supabase
     .from('events')
@@ -118,53 +107,24 @@ const { data: relatedEvents } = await supabase
     .limit(3)
     .order('start_time', { ascending: true });
 
-let rsvpCount = 0;
-if (registrationEnabled) {
-    const { count } = await supabaseServiceRole
-        .from('event_registrations')
-        .select('*', { count: 'exact', head: true })
-        .eq('event_id', event.id)
-        .in('status', ['confirmed', 'pending', 'walkin']);
-    if (count) rsvpCount = count;
-}
-
-const ctaHeadline = hasEnded
-    ? 'Event has ended'
-    : registrationClosed
-      ? 'Registration closed'
-      : registrationEnabled
-        ? 'Registration is open'
-        : 'Going to this event?';
-
-let ctaSubline: string;
-if (hasEnded) {
-    ctaSubline = 'Catch the next one — subscribe to the calendar so you do not miss it.';
-} else if (rsvpCount === 0) {
-    ctaSubline = 'Be the first to register.';
-} else if (rsvpCount <= 10) {
-    ctaSubline = 'A few people are attending.';
-} else {
-    ctaSubline = `${rsvpCount} people are attending.`;
-}
-
 // Online events shouldn't render the map section — it just shows an empty
 // "Open in Google Maps" stub which is misleading. Detect via the canonical
 // "Online …" prefix our scrapers emit (Online (Zoom), Online (Google Meet),
 // Online (Teams), Online).
-const isOnlineEvent = !!event.location && /^online\b/i.test(event.location);
+const isOnlineEvent = isOnline(event);
 
 // Source deep-link — for ended events, "billboard not venue": send curious users
 // to the original event page on the source platform so they can see photos,
 // recap, attendees, etc. Canonical source wins; otherwise the canonical event
 // page on Cebby itself.
-const baseSourceUrl =
-    canonicalSource?.url ?? `https://www.getcebby.com/events/${event.slug || event.id}`;
+const baseSourceUrl = canonicalSource?.url ?? `https://www.getcebby.com/events/${event.slug || event.id}`;
 const sourceUrl = addUtmParameters(baseSourceUrl, {
     medium: 'ended_event_view',
     eventState: 'ended',
 });
-const sourceName = canonicalSource?.display_name
-    ?? (() => {
+const sourceName =
+    (canonicalSource?.display_name === 'Website' ? sourceDomain : canonicalSource?.display_name) ??
+    (() => {
         const raw = (event.source || 'Facebook').toString();
         return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
     })();
@@ -205,6 +165,9 @@ if (hasValidDbCoords) {
     };
 }
 
+// Saves the map a lookup. Without it, the map finds the address itself.
+const point = eventLocation.geo ? { lat: eventLocation.geo.latitude, lng: eventLocation.geo.longitude } : null;
+
 const eventJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -214,310 +177,86 @@ const eventJsonLd = {
     endDate: event.end_time || event.start_time,
     image: event.cover_photo ? new URL(event.cover_photo, Astro.url) : new URL('/og.png', Astro.url),
     location: eventLocation,
-    organizer: organizers.length > 0
-        ? organizers.map((item) => ({ '@type': 'Organization', name: item.name, url: Astro.url.origin }))
-        : { '@type': 'Organization', name: 'cebby', url: Astro.url.origin },
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'PHP', availability: 'https://schema.org/InStock', url: Astro.url.href, validFrom: event.created_at },
+    organizer:
+        organizers.length > 0
+            ? organizers.map((item) => ({ '@type': 'Organization', name: item.name, url: Astro.url.origin }))
+            : { '@type': 'Organization', name: 'cebby', url: Astro.url.origin },
+    offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'PHP',
+        availability: 'https://schema.org/InStock',
+        url: Astro.url.href,
+        validFrom: event.created_at,
+    },
     eventStatus: 'https://schema.org/ScheduledEvent',
     eventAttendanceMode: event.location?.toLowerCase()?.includes('online')
         ? 'https://schema.org/OnlineEventAttendanceMode'
         : 'https://schema.org/OfflineEventAttendanceMode',
-    performer: organizers.length > 0
-        ? organizers.map((item) => ({ '@type': 'Organization', name: item.name }))
-        : { '@type': 'Organization', name: 'Event Organizer' },
+    performer:
+        organizers.length > 0
+            ? organizers.map((item) => ({ '@type': 'Organization', name: item.name }))
+            : { '@type': 'Organization', name: 'Event Organizer' },
 };
 ---
 
-<Layout title={`${event.name} - cebby`}>
+<Layout title={`${event.name} - cebby`} showFooter={true}>
     <Fragment slot="head">
         <SEO title={`${event.name} - cebby`} description={event?.description || 'Cebu tech events'} image={ogImage} />
         <script is:inline type="application/ld+json" set:html={jsonForScript(eventJsonLd)} />
     </Fragment>
 
-    {/* The sky this event will have, at the moment it starts. */}
-    <div class="event-sky"><SkyScene at={event.start_time} class="event-sky-scene" /></div>
-
-    <main class="relative mx-auto max-w-2xl px-5 pb-16">
-        {/* Top bar — back button + share/save. Sticky so the actions stay
-            reachable while reading. No backdrop: the buttons carry their own
-            white surface + shadow, matching the floating bottom-dock chrome. */}
-        <header class="sticky top-0 z-40 flex items-center justify-between pt-6 pb-5">
-            <a
-                id="backButton"
-                href="/events"
-                class="press-sm group chrome-in-left shadow-soft-1 flex h-10 w-10 items-center justify-center rounded-full bg-white text-gray-700 transition-colors duration-200 hover:text-purple-700"
-                style="animation-delay: 360ms"
-                aria-label="Back to events"
-            >
-                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" class="transition-transform duration-200 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0">
-                    <path d="M11 4l-5 5 5 5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-            </a>
-            <div class="flex items-center gap-2">
-                <div class="relative chrome-in-right" style="animation-delay: 420ms">
-                    <button
-                        id="shareButton"
-                        class="press-sm shadow-soft-1 flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-gray-700 transition-all duration-200 hover:-translate-y-0.5 hover:text-purple-700 aria-expanded:bg-purple-50 aria-expanded:text-purple-700 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                        aria-label="Share event"
-                        aria-haspopup="menu"
-                        aria-expanded="false"
-                    >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="18" cy="5" r="3" />
-                            <circle cx="6" cy="12" r="3" />
-                            <circle cx="18" cy="19" r="3" />
-                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                        </svg>
-                        Share
-                    </button>
-                    <div id="shareMenu" class="absolute right-0 top-full z-50 mt-2 hidden" role="menu">
-                        <div class="card-tactile w-56 overflow-hidden p-1">
-                            <button
-                                id="copyLinkButton"
-                                data-cebby-url={`https://www.getcebby.com/events/${event.slug || event.id}`}
-                                class="press-sm flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-                            >
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                                </svg>
-                                <span data-label>Copy link</span>
-                            </button>
-                            <button
-                                id="nativeShareButton"
-                                data-cebby-url={`https://www.getcebby.com/events/${event.slug || event.id}`}
-                                class="press-sm flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
-                            >
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                                    <circle cx="18" cy="5" r="3" />
-                                    <circle cx="6" cy="12" r="3" />
-                                    <circle cx="18" cy="19" r="3" />
-                                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                                </svg>
-                                <span>More options</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="chrome-in-right" style="animation-delay: 480ms">
-                    <SaveEventButton event={eventForServiceComponents} />
-                </div>
-            </div>
-        </header>
-
-        {/* Room for the skyline. No words: the card below has the facts. */}
-        <div class="event-sky-gap"></div>
-
-        {/* Cover photo */}
-        {/* VT name on the rounded card wrapper (not the bare img) so the
-            morph keeps .card-tactile's 24px radius both ways. */}
-        {
-            event.cover_photo && (
-                <div class="lift-hover card-tactile mb-6 overflow-hidden" style={vt('cover')}>
-                    <button
-                        type="button"
-                        id="expandImageBtn"
-                        class="press block w-full"
-                        aria-label="View full image"
-                    >
-                        <Image
-                            src={event.cover_photo}
-                            alt={event.name}
-                            width={1200}
-                            height={675}
-                            loading="eager"
-                            class="cover-zoom h-auto w-full"
-                            data-cover-id={event.id}
-                        />
-                    </button>
-                </div>
-            )
-        }
-
-        {/* Title + meta card */}
-        <section class="card-tactile mb-6 p-6">
-            <div class="mb-4 flex items-start gap-4">
-                <div
-                    class={`date-chip ${event.cover_photo ? '' : 'date-chip-purple'} flex-shrink-0 text-center`}
-                    style={vt('date')}
+    <div class="event-bar">
+        <a
+            id="backButton"
+            href="/events"
+            class="press-sm event-back"
+            style="animation-delay: 360ms"
+            aria-label="Back to events"
+        >
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path
+                    d="M11 4l-5 5 5 5"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"></path>
+            </svg>
+        </a>
+        <div class="flex items-center gap-2">
+            <div class="relative" style="animation-delay: 420ms">
+                <button
+                    id="shareButton"
+                    class="btn"
+                    aria-label="Share event"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
                 >
-                    <div class={`text-xl font-extrabold leading-none ${event.cover_photo ? 'text-gray-900' : 'text-purple-900'}`}>
-                        {day}
-                    </div>
-                    <div class={`mt-1 text-[10px] font-bold uppercase tracking-wider ${event.cover_photo ? 'text-gray-500' : 'text-purple-700'}`}>
-                        {month}
-                    </div>
-                </div>
-                <div class="min-w-0 flex-1">
-                    <h1
-                        class="mb-1 text-xl font-extrabold leading-snug text-gray-900"
-                        data-organization={primaryOrganizer?.name}
-                        style={vt('title')}
+                    <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
                     >
-                        {event.name}
-                    </h1>
-                    {event.is_featured && !hasEnded && event.status === 'published' && (
-                        <div class="mb-2 mt-1">
-                            <span class="proof-chip proof-chip-blue">★ Featured</span>
-                        </div>
-                    )}
-                    {organizers.length > 0 && (
-                        <p class="text-sm font-medium leading-relaxed text-gray-500">
-                            Presented by{' '}
-                            {organizers.map((organizer, index) => (
-                                <span>
-                                    {organizer.is_partner ? (
-                                        <span class="font-semibold text-purple-700">
-                                            {organizer.name}
-                                            <span
-                                                class="ml-1 inline-block h-[6px] w-[6px] rounded-full bg-purple-500 align-middle"
-                                                aria-hidden="true"
-                                            ></span>
-                                            <span class="sr-only">(Cebby partner)</span>
-                                        </span>
-                                    ) : (
-                                        <span class="font-semibold text-gray-700">{organizer.name}</span>
-                                    )}
-                                    {index < organizers.length - 1 && (
-                                        index === organizers.length - 2 ? (
-                                            <span class="text-gray-500"> & </span>
-                                        ) : (
-                                            <span class="text-gray-300"> · </span>
-                                        )
-                                    )}
-                                </span>
-                            ))}
-                        </p>
-                    )}
-                </div>
-            </div>
-
-            <div class="space-y-2 text-sm text-gray-700">
-                <div class="flex items-center gap-2">
-                    <svg class="h-4 w-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        <circle cx="18" cy="5" r="3"></circle>
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="19" r="3"></circle>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
                     </svg>
-                    <time datetime={event.start_time} style={vt('time')}>
-                        {formattedDate}
-                    </time>
-                    {event.end_time && <time class="hidden" datetime={event.end_time} data-end-time></time>}
-                </div>
-                {event.location && (
-                    <div class="flex items-start gap-2">
-                        <svg class="mt-0.5 h-4 w-4 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span data-location style={vt('location')}>
-                            {event.location}
-                        </span>
-                    </div>
-                )}
-            </div>
-
-            <div class="mt-4 border-t border-gray-100 pt-4">
-                <div class="proof-strip" style={vt('proof')}>
-                    <span class={getTrustPillClass(trustSignal)}>{trustSignal.label}</span>
-                    {sourceDomain && <span class="proof-meta">source: {sourceDomain}</span>}
-                    {lastChecked && <span class="proof-meta">last checked {lastChecked}</span>}
-                </div>
-                <p class="mt-1.5 text-[11px] leading-snug text-gray-400">
-                    {trustSignal.detail}
-                </p>
-            </div>
-
-            {/* Source attribution — per .impeccable.md "Trust through transparency":
-                always show where the event came from. Canonical source first, then
-                "also on …" for any additional platforms the matcher discovered. */}
-            {(canonicalSource || secondarySources.length > 0) && (
-                <div class="proof-strip mt-3">
-                    {canonicalSource && (
-                        canonicalSource.url ? (
-                            <a
-                                href={canonicalSource.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="press-sm proof-chip proof-chip-stone proof-link"
-                            >
-                                via {canonicalSource.display_name}
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-                                    <path d="M7 17 17 7" />
-                                    <path d="M9 7h8v8" />
-                                </svg>
-                            </a>
-                        ) : (
-                            <span class="proof-chip proof-chip-stone">via {canonicalSource.display_name}</span>
-                        )
-                    )}
-                    {secondarySources.map((s) => (
-                        s.url ? (
-                            <a
-                                href={s.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="press-sm proof-chip proof-chip-stone proof-link opacity-70 hover:opacity-100"
-                            >
-                                also on {s.display_name}
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-                                    <path d="M7 17 17 7" />
-                                    <path d="M9 7h8v8" />
-                                </svg>
-                            </a>
-                        ) : (
-                            <span class="proof-chip proof-chip-stone opacity-70">also on {s.display_name}</span>
-                        )
-                    ))}
-                </div>
-            )}
-        </section>
-
-        {/* Primary CTA — registration */}
-        <section class="detail-section-in card-tactile mb-6 p-5" style="animation-delay: 360ms">
-            <div class="mb-1 text-base font-extrabold text-gray-900">{ctaHeadline}</div>
-            <p class="mb-4 text-sm text-gray-500">{ctaSubline}</p>
-            <div class="flex flex-wrap items-center gap-3">
-                {
-                    !hasEnded ? (
-                        <RsvpButton event={event} />
-                    ) : (
-                        <>
-                            <a href="/calendar" class="press-sm btn-primary-tactile">
-                                Subscribe to calendar →
-                            </a>
-                            <a
-                                href={sourceUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="press-sm shadow-soft-1 flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-gray-700 transition-all duration-200 hover:-translate-y-0.5 hover:text-purple-700 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                            >
-                                View on {sourceName}
-                                <svg
-                                    width="14"
-                                    height="14"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M15 3h6v6" />
-                                    <path d="M10 14 21 3" />
-                                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                                </svg>
-                            </a>
-                        </>
-                    )
-                }
-                {
-                    !hasEnded && (
+                    Share
+                </button>
+                <div id="shareMenu" class="absolute right-0 top-full z-50 mt-2 hidden" role="menu">
+                    <div class="card-tactile w-56 overflow-hidden p-1">
                         <button
-                            id="addToCalendarButton"
+                            id="copyLinkButton"
                             data-cebby-url={`https://www.getcebby.com/events/${event.slug || event.id}`}
-                            class="press-sm shadow-soft-1 flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-gray-700 transition-all duration-200 hover:-translate-y-0.5 hover:text-purple-700 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                            class="press-sm flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
                         >
                             <svg
                                 width="16"
@@ -525,112 +264,312 @@ const eventJsonLd = {
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
-                                stroke-width="1.75"
+                                stroke-width="2"
                                 stroke-linecap="round"
                             >
-                                <path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
                             </svg>
-                            Add to calendar
+                            <span data-label>Copy link</span>
                         </button>
-                    )
-                }
-            </div>
-        </section>
-
-        {/* Map — physical venues only. Online events already display
-            "Online (Zoom)" etc. in the title meta; an empty Google-Maps card
-            for them is misleading. */}
-        {
-            event.location && !isOnlineEvent && (
-                <section class="detail-section-in mb-6" style="animation-delay: 460ms">
-                    <h2 class="mb-3 text-lg font-bold text-gray-900">Location</h2>
-                    <div class="card-tactile overflow-hidden">
-                        <EventMap location={event.location} name={event.name || ''} />
-                    </div>
-                    {(() => {
-                        const venue = resolveVenue(event.location);
-                        return venue ? (
-                            <a
-                                href={`/venues/${venue.slug}`}
-                                class="press-sm arrow-nudge mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-purple-700 hover:text-purple-900"
+                        <button
+                            id="nativeShareButton"
+                            data-cebby-url={`https://www.getcebby.com/events/${event.slug || event.id}`}
+                            class="press-sm flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                            <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
                             >
-                                More at {venue.name}
-                                <span aria-hidden="true">→</span>
-                            </a>
-                        ) : null;
-                    })()}
-                </section>
-            )
-        }
-
-        {/* Description */}
-        {
-            event.description && (
-                <section class="detail-section-in mb-6" style="animation-delay: 560ms">
-                    <h2 class="mb-3 text-lg font-bold text-gray-900">About</h2>
-                    <div class="card-tactile p-6">
-                        <div
-                            class="space-y-3 text-sm leading-relaxed text-gray-700"
-                            set:html={renderDescription(event.description)}
-                        />
+                                <circle cx="18" cy="5" r="3"></circle>
+                                <circle cx="6" cy="12" r="3"></circle>
+                                <circle cx="18" cy="19" r="3"></circle>
+                                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                            </svg>
+                            <span>More options</span>
+                        </button>
                     </div>
-                </section>
+                </div>
+            </div>
+            <SaveEventButton event={eventForServiceComponents} />
+        </div>
+    </div>
+
+    {/* The sky this event will have at the moment it starts, with its name in it. */}
+    <header class="event-hero">
+        <SkyScene at={event.start_time} class="event-sky" />
+        <div class="event-hero-text">
+            <p class="event-when" style={vt('time')}>
+                <time datetime={event.start_time}>
+                    {when.map((part) => <span>{part}</span>)}
+                    {year && <span>({year})</span>}
+                </time>
+                {event.end_time && <time class="hidden" datetime={event.end_time} data-end-time />}
+            </p>
+            <h1
+                class:list={[event.name.length > 70 ? 'is-long' : event.name.length > 34 ? 'is-medium' : 'is-short']}
+                data-organization={primaryOrganizer?.name}
+                style={vt('title')}
+            >
+                {event.name}
+            </h1>
+        </div>
+    </header>
+
+    <main class:list={['page event-page', !event.cover_photo && 'no-cover']}>
+        {
+            event.cover_photo && (
+                <div class="event-cover" style={vt('cover')}>
+                    <button type="button" id="expandImageBtn" aria-label="View full image">
+                        <Image
+                            src={event.cover_photo}
+                            alt={event.name}
+                            width={1200}
+                            height={675}
+                            loading="eager"
+                            data-cover-id={event.id}
+                        />
+                    </button>
+                </div>
             )
         }
 
-        {/* Related events */}
+        <div class="event-side">
+            <div class="event-side-inner">
+                <div class="event-go">
+                    {
+                        hasEnded ? (
+                            <>
+                                <p class="event-over">This event is over.</p>
+                                <a href={sourceUrl} target="_blank" rel="noopener noreferrer" class="btn">
+                                    See it on {sourceName}
+                                </a>
+                                <a href="/calendar#subscribe" class="btn">
+                                    Hear about the next one
+                                </a>
+                            </>
+                        ) : (
+                            <>
+                                <RsvpButton event={event} />
+                                <button
+                                    id="addToCalendarButton"
+                                    data-cebby-url={`https://www.getcebby.com/events/${event.slug || event.id}`}
+                                    class="btn"
+                                >
+                                    <svg
+                                        width="16"
+                                        height="16"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                    </svg>
+                                    Add to calendar
+                                </button>
+                                <p class="soft">
+                                    {deadlinePassed
+                                        ? 'Registration has closed.'
+                                        : `You sign up on ${sourceName}, not on Cebby.`}
+                                </p>
+                            </>
+                        )
+                    }
+                </div>
+
+                <dl class="event-facts">
+                    {
+                        event.location && (
+                            <div>
+                                <dt>Where</dt>
+                                <dd>
+                                    <strong data-location style={vt('location')}>
+                                        {event.location}
+                                    </strong>
+                                    {!isOnlineEvent && (
+                                        <span class="event-links">
+                                            <a
+                                                class="text-link"
+                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                Directions
+                                            </a>
+                                            {venue && (
+                                                <a class="text-link" href={`/venues/${venue.slug}`}>
+                                                    More at {venue.name}
+                                                </a>
+                                            )}
+                                        </span>
+                                    )}
+                                </dd>
+                            </div>
+                        )
+                    }
+                    {
+                        organizers.length > 0 && (
+                            <div>
+                                <dt>Hosted by</dt>
+                                <dd>
+                                    <strong>
+                                        {organizers.map((organizer) => (
+                                            <span class="event-host">
+                                                {organizer.primary_photo && (
+                                                    <CommunityLogo
+                                                        name={organizer.name}
+                                                        src={organizer.primary_photo}
+                                                    />
+                                                )}
+                                                <span>
+                                                    {organizer.name}
+                                                    {organizer.is_partner && <em>Cebby partner</em>}
+                                                </span>
+                                            </span>
+                                        ))}
+                                    </strong>
+                                </dd>
+                            </div>
+                        )
+                    }
+                    <div>
+                        <dt>Where we found it</dt>
+                        <dd style={vt('proof')}>
+                            {
+                                canonicalSource?.url ? (
+                                    <a
+                                        href={canonicalSource.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="text-link"
+                                    >
+                                        {sourceDomain ?? canonicalSource.display_name}
+                                    </a>
+                                ) : (
+                                    <strong>{canonicalSource?.display_name ?? sourceName}</strong>
+                                )
+                            }
+                            {
+                                secondarySources.map((s) => (
+                                    <span class="event-also">
+                                        Also on{' '}
+                                        {s.url ? (
+                                            <a href={s.url} target="_blank" rel="noopener noreferrer" class="text-link">
+                                                {s.display_name}
+                                            </a>
+                                        ) : (
+                                            s.display_name
+                                        )}
+                                    </span>
+                                ))
+                            }
+                            <p class:list={['event-trust', trustSignal.tone === 'amber' && 'is-warning']}>
+                                <b>{trustSignal.label}.</b>
+                                {trustSignal.detail}
+                                {lastChecked && ` Last checked ${lastChecked}.`}
+                            </p>
+                        </dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+
+        <div class="event-main">
+            {
+                event.description && (
+                    <section>
+                        <h2>About</h2>
+                        <div class="event-about" set:html={renderDescription(event.description)} />
+                    </section>
+                )
+            }
+
+            {
+                event.location && !isOnlineEvent && !hasEnded && (
+                    <section data-map-section>
+                        <h2>Getting there</h2>
+                        <EventMap place={event.location} lat={point?.lat} lng={point?.lng} />
+                    </section>
+                )
+            }
+
+            <section class="event-report">
+                <h2>Something wrong here?</h2>
+                <div class="actions">
+                    {
+                        [
+                            ['wrong_date', 'Wrong date', 'Tell us the correct date or time if you know it.'],
+                            [
+                                'wrong_location',
+                                'Wrong location',
+                                'Tell us the correct venue, city, or online link if you know it.',
+                            ],
+                            ['cancelled', 'Cancelled', 'Send the cancellation source if you saw one.'],
+                            ['bad_source', 'Bad source', 'Tell us what source looks wrong or stale.'],
+                            ['duplicate', 'Duplicate', 'Paste the other Cebby event link if you have it.'],
+                        ].map(([category, label, prompt]) => (
+                            <button
+                                type="button"
+                                data-open-feedback
+                                data-feedback-category={category}
+                                data-feedback-prompt={prompt}
+                                class="btn"
+                            >
+                                {label}
+                            </button>
+                        ))
+                    }
+                </div>
+            </section>
+        </div>
+
         {
             relatedEvents && relatedEvents.length > 0 && (
-                <section class="detail-section-in mb-6" style="animation-delay: 660ms">
-                    <h2 class="mb-3 text-lg font-bold text-gray-900">Similar events</h2>
-                    <div class="grid gap-4 sm:grid-cols-2">
+                <section class="event-next">
+                    <h2>Also coming up</h2>
+                    <div class="event-columns">
                         {relatedEvents.map((e) => (
-                            <EventCard event={e as any} />
+                            <div>
+                                <EventRow event={e as any} brief />
+                            </div>
                         ))}
                     </div>
                 </section>
             )
         }
-
-        <section class="detail-section-in mt-8 text-center" style="animation-delay: 760ms">
-            <p class="mb-3 text-sm font-medium text-gray-500">Spotted a problem with this event?</p>
-            <div class="flex flex-wrap justify-center gap-2">
-                {[
-                    ['wrong_date', 'Wrong date', 'Tell us the correct date or time if you know it.'],
-                    ['wrong_location', 'Wrong location', 'Tell us the correct venue, city, or online link if you know it.'],
-                    ['cancelled', 'Cancelled', 'Send the cancellation source if you saw one.'],
-                    ['bad_source', 'Bad source', 'Tell us what source looks wrong or stale.'],
-                    ['duplicate', 'Duplicate', 'Paste the other Cebby event link if you have it.'],
-                ].map(([category, label, prompt]) => (
-                    <button
-                        type="button"
-                        data-open-feedback
-                        data-feedback-category={category}
-                        data-feedback-prompt={prompt}
-                        class="press-sm chip-tactile chip-inactive !text-[13px]"
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
-        </section>
     </main>
 
     {/* Lightbox */}
     {
         event.cover_photo && (
-            <div id="imageModal" class="lightbox fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 opacity-0 pointer-events-none transition-opacity duration-200">
-                <button type="button" id="closeModalBtn" class="press-sm absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-all duration-200 hover:scale-110 hover:bg-white/20 motion-reduce:transition-none motion-reduce:hover:scale-100" aria-label="Close">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
+            <dialog id="imageModal" class="lightbox" aria-label={`Poster for ${event.name}`}>
+                <button type="button" id="closeModalBtn" aria-label="Close">
+                    <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M18 6 6 18M6 6l12 12" />
                     </svg>
                 </button>
-                <Image src={event.cover_photo} alt={event.name} width={1920} height={1080} class="max-h-[90vh] max-w-[95%] object-contain" />
-            </div>
+                <Image src={event.cover_photo} alt={event.name} width={1920} height={1080} loading="lazy" />
+            </dialog>
         )
     }
-
 </Layout>
 
 <script>
@@ -700,26 +639,12 @@ const eventJsonLd = {
     }
 
     // Lightbox
-    const expandBtn = document.getElementById('expandImageBtn');
-    const modal = document.getElementById('imageModal');
-    const closeBtn = document.getElementById('closeModalBtn');
-    if (expandBtn && modal && closeBtn) {
-        const openModal = () => {
-            modal.classList.remove('opacity-0', 'pointer-events-none');
-            modal.classList.add('opacity-100');
-            document.body.style.overflow = 'hidden';
-        };
-        const closeModal = () => {
-            modal.classList.remove('opacity-100');
-            modal.classList.add('opacity-0', 'pointer-events-none');
-            document.body.style.overflow = '';
-        };
-        expandBtn.addEventListener('click', openModal);
-        closeBtn.addEventListener('click', closeModal);
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) closeModal();
-        });
-    }
+    const poster = document.getElementById('imageModal') as HTMLDialogElement | null;
+    document.getElementById('expandImageBtn')?.addEventListener('click', () => poster?.showModal());
+    // The browser closes it on Escape. Here a click on anything but the poster does too.
+    poster?.addEventListener('click', (event) => {
+        if (!(event.target as HTMLElement).closest('img')) poster.close();
+    });
 
     // Share menu
     const shareBtn = document.getElementById('shareButton');
@@ -823,52 +748,280 @@ const eventJsonLd = {
 </script>
 
 <style>
-    .event-sky {
+    .event-hero {
+        position: relative;
+        /* The name stays in the upper sky; the city and the water are under it. */
+        padding: calc(env(safe-area-inset-top) + 5.5rem) 0 13rem;
+        margin-top: calc(-1 * env(safe-area-inset-top));
+        color: #fff;
+        text-shadow: var(--sky-text-shadow);
+    }
+    .event-hero :global(.event-sky) {
+        --land-height: 88px;
+    }
+    .event-hero-text,
+    .event-bar {
+        width: 100%;
+        max-width: 76rem;
+        margin-inline: auto;
+        padding-inline: var(--gutter);
+    }
+    .event-hero-text {
+        position: relative;
+    }
+    .event-when {
+        font-size: clamp(1.0625rem, 1.9vw, 1.375rem);
+        font-weight: 700;
+        line-height: 1.3;
+    }
+    .event-when span {
+        display: inline-block;
+        margin-right: 0.3em;
+    }
+    .event-hero h1 {
+        max-width: 60rem;
+        margin-top: 0.5rem;
+        font-family: var(--font-sky);
+        font-weight: 800;
+        line-height: 1.02;
+        letter-spacing: -0.022em;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+    }
+    .is-short {
+        font-size: clamp(2.125rem, 5.4vw, 4rem);
+        font-stretch: 112%;
+    }
+    .is-medium {
+        font-size: clamp(1.8rem, 4.4vw, 3.25rem);
+        font-stretch: 100%;
+    }
+    .is-long {
+        font-size: clamp(1.5rem, 3.5vw, 2.625rem);
+        font-stretch: 84%;
+    }
+
+    .event-bar {
         position: absolute;
-        inset: 0 0 auto;
-        height: calc(env(safe-area-inset-top) + 14.5rem);
+        inset-inline: 0;
+        z-index: 40;
+        top: calc(env(safe-area-inset-top) + 1.25rem);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        height: 0;
+        pointer-events: none;
     }
-    .event-sky :global(.event-sky-scene) {
-        --land-height: 100px;
+    .event-bar > * {
+        pointer-events: auto;
     }
-    .event-sky-gap {
-        height: 6.5rem;
+    .event-back {
+        display: grid;
+        place-items: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 50%;
+        background: #fff;
+        color: #1c1b3a;
+        box-shadow: inset 0 0 0 1.5px rgb(18 24 61 / 0.16);
     }
-
-    /* Top-bar chrome entrance — runs once when the detail page loads.
-       User-triggered (the tap that opened this event), so it respects
-       principle #5 (tactility ON, ambient motion OFF). */
-    @keyframes chrome-in-left {
-        0%   { transform: translateX(-12px) scale(0.85); opacity: 0; }
-        100% { transform: translateX(0) scale(1); opacity: 1; }
-    }
-    @keyframes chrome-in-right {
-        0%   { transform: translateX(12px) scale(0.85); opacity: 0; }
-        100% { transform: translateX(0) scale(1); opacity: 1; }
-    }
-    .chrome-in-left {
-        animation: chrome-in-left 360ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
-    }
-    .chrome-in-right {
-        animation: chrome-in-right 360ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+    .event-back:hover {
+        background: #f3e8ff;
     }
 
-    /* Body sections cascade in after the cover/title/date morph finishes
-       (cover morph ~360ms). Staggered via inline animation-delay so each
-       section reveals in sequence rather than competing with the morph. */
-    @keyframes detail-section-in {
-        0%   { transform: translateY(10px); opacity: 0; }
-        100% { transform: translateY(0); opacity: 1; }
+    .event-page {
+        display: grid;
+        gap: 2.25rem;
+        padding-top: 0;
     }
-    .detail-section-in {
-        animation: detail-section-in 360ms cubic-bezier(0.2, 0, 0, 1) backwards;
+    /* The poster stands on the shore, with its top over the water. */
+    .event-cover {
+        position: relative;
+        overflow: hidden;
+        margin-top: -3.75rem;
+        border-radius: 20px;
+        box-shadow: 0 20px 44px -18px rgb(5 8 30 / 0.55);
+    }
+    .event-cover :is(button, img) {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+    .no-cover .event-side {
+        padding-top: 2rem;
+    }
+    .event-go {
+        display: grid;
+        gap: 0.625rem;
+    }
+    .event-go :global(.btn) {
+        min-height: 3.25rem;
+        font-size: 1rem;
+    }
+    .event-go p {
+        font-size: 0.9375rem;
+        text-align: center;
+    }
+    .event-go .event-over {
+        font-size: 1.1875rem;
+        font-weight: 700;
+        text-align: left;
+    }
+    .event-facts {
+        margin-top: 1.75rem;
+        line-height: 1.45;
+    }
+    .event-facts > div {
+        padding: 1rem 0;
+        border-top: 1px solid var(--line);
+    }
+    .event-facts dt {
+        margin-bottom: 0.2rem;
+        font-size: 0.9375rem;
+        color: var(--ink-soft);
+    }
+    .event-facts strong {
+        font-weight: 700;
+    }
+    .event-also {
+        display: block;
+    }
+    .event-host {
+        --logo: 2.75rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    .event-host:has(img) {
+        margin-top: 0.375rem;
+    }
+    .event-host + .event-host {
+        margin-top: 0.625rem;
+    }
+    .event-host em {
+        margin-left: 0.4rem;
+        font-size: 0.875rem;
+        font-style: normal;
+        color: var(--violet);
+    }
+    .event-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1.25rem;
+    }
+    .event-links a {
+        padding: 0.5rem 0;
+    }
+    .event-trust {
+        margin-top: 0.4rem;
+        font-size: 0.875rem;
+        color: var(--ink-soft);
+    }
+    .event-trust.is-warning b {
+        color: #92400e;
+    }
+    .event-main {
+        display: grid;
+        gap: 3rem;
+        min-width: 0;
+    }
+    .event-main h2,
+    .event-next h2 {
+        margin-bottom: 1rem;
+    }
+    .event-about {
+        max-width: 42rem;
+        font-size: 1.0625rem;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+    }
+    .event-about :global(p + p) {
+        margin-top: 1rem;
+    }
+    .event-about :global(a) {
+        color: var(--violet);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .event-report h2 {
+        font-size: 1.1875rem;
+    }
+    .event-next {
+        margin-top: 1.5rem;
     }
 
-    @media (prefers-reduced-motion: reduce) {
-        .chrome-in-left,
-        .chrome-in-right,
-        .detail-section-in {
-            animation: none;
+    .lightbox {
+        width: 100vw;
+        max-width: none;
+        height: 100dvh;
+        max-height: none;
+        place-items: center;
+        background: rgb(5 8 30 / 0.94);
+        color: #fff;
+    }
+    .lightbox[open] {
+        display: grid;
+    }
+    .lightbox img {
+        max-width: 95vw;
+        max-height: 90dvh;
+        object-fit: contain;
+    }
+    .lightbox button {
+        position: absolute;
+        top: calc(env(safe-area-inset-top) + 1.25rem);
+        right: 1.25rem;
+        display: grid;
+        place-items: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 50%;
+        background: #fff;
+        color: var(--ink);
+    }
+    .lightbox button:focus-visible {
+        outline: 3px solid #ffd36e;
+        outline-offset: 3px;
+    }
+
+    @media (min-width: 960px) {
+        .event-hero {
+            padding-top: calc(env(safe-area-inset-top) + 6.5rem);
+            padding-bottom: 14.5rem;
+        }
+        .event-hero :global(.event-sky) {
+            --land-height: 116px;
+        }
+        .event-page {
+            grid-template-columns: minmax(0, 1fr) 22rem;
+            grid-template-rows: auto 1fr;
+            gap: 3rem clamp(3rem, 6vw, 5.5rem);
+        }
+        .event-cover,
+        .event-main {
+            grid-column: 1;
+        }
+        .event-side {
+            grid-column: 2;
+            grid-row: 1 / span 2;
+        }
+        .no-cover .event-side {
+            grid-row: 1;
+        }
+        .no-cover .event-main {
+            grid-row: 1;
+            padding-top: 2rem;
+        }
+        .event-side-inner {
+            position: sticky;
+            top: 0;
+            padding-top: 2rem;
+        }
+        .no-cover .event-side {
+            padding-top: 0;
+        }
+        .event-next {
+            grid-column: 1 / -1;
         }
     }
 </style>

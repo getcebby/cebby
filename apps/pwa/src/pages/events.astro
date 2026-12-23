@@ -4,13 +4,16 @@ export const prerender = false;
 import Layout from '../layouts/Layout.astro';
 import AppHeader from '../components/AppHeader.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
-import EventCard from '../components/EventCard.astro';
+import EventRow from '../components/EventRow.astro';
 import MapView from '../components/MapView.astro';
 import SEO from '../components/SEO.astro';
 import { resolveVenue } from '../data/venues';
 import type { EventFromDB } from '../types/database';
 import type { GroupedEvents } from '../utils/events';
 import { getEventsFeed } from '../lib/events-feed';
+import { dayStart, weeksAhead } from '../lib/day-grid';
+import { isOnline } from '../lib/event-row';
+import { dayNumber } from '../lib/sky';
 
 import { jsonForScript } from '../lib/safe-html';
 // Set cache headers for the page
@@ -47,27 +50,27 @@ try {
     };
 }
 
-const {
-    happening: happeningEvents = [],
-    today: todayEvents = [],
-    tomorrow: tomorrowEvents = [],
-    thisWeek: thisWeekEvents = [],
-    nextWeek: nextWeekEvents = [],
-    thisMonth: thisMonthEvents = [],
-    nextMonth: nextMonthEvents = [],
-    later: laterEvents = [],
-    recent: recentEvents = [],
-} = events ?? {};
+const { happening: happeningEvents = [], recent: recentEvents = [] } = events ?? {};
 
-const thisWeek: EventFromDB[] = [...todayEvents, ...tomorrowEvents, ...thisWeekEvents];
-const comingUp: EventFromDB[] = [...nextWeekEvents, ...thisMonthEvents, ...nextMonthEvents, ...laterEvents];
+const byStart = (a: EventFromDB, b: EventFromDB) => Date.parse(a.start_time) - Date.parse(b.start_time);
+const upcoming: EventFromDB[] = Array.from(
+    new Map([...happeningEvents, ...allUpcomingEvents].map((event) => [event.id, event])).values(),
+).sort(byStart);
 const past: EventFromDB[] = recentEvents.slice(0, 6);
 
-const isQuietWeek = thisWeek.length === 0 && comingUp.length === 0 && happeningEvents.length === 0;
-
-const nearbyVisibleEvents: EventFromDB[] = Array.from(
-    new Map([...happeningEvents, ...thisWeek, ...comingUp].map((event) => [event.id, event])).values()
-);
+// The weeks ahead. A day with something on is tinted.
+const now = Date.now();
+const today = dayNumber(now);
+const label = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric' });
+const days = weeksAhead(
+    now,
+    upcoming.map((event) => Date.parse(event.start_time)),
+).map((day, i) => {
+    const on = upcoming.filter((event) => dayNumber(Date.parse(event.start_time)) === day);
+    const date = label.format(dayStart(day));
+    const [month, number] = date.split(' ');
+    return { day, on, date, number, month: i === 0 || number === '1' ? month.slice(0, 3) : null };
+});
 
 type EventLocationMeta =
     | { kind: 'mapped'; lat: number; lng: number; name: string; neighborhood: string | null }
@@ -87,7 +90,7 @@ function isPlausibleCebuCoord(lat: number, lng: number): boolean {
 }
 
 function getEventLocationMeta(event: EventFromDB): EventLocationMeta {
-    if (event.is_online) return { kind: 'online', name: 'Online', neighborhood: null };
+    if (isOnline(event)) return { kind: 'online', name: 'Online', neighborhood: null };
 
     const venue = resolveVenue(event.location);
     const dbLat = event.location_details?.latitude;
@@ -115,7 +118,7 @@ function getEventLocationMeta(event: EventFromDB): EventLocationMeta {
     return { kind: 'unknown', name: event.location || 'Venue unknown', neighborhood: null };
 }
 
-const nearbyEventsData = nearbyVisibleEvents.map((event) => {
+const nearbyEventsData = upcoming.map((event) => {
     const location = getEventLocationMeta(event);
     return {
         id: String(event.id),
@@ -128,18 +131,7 @@ const nearbyEventsData = nearbyVisibleEvents.map((event) => {
 
 // Map view: prefer upcoming events. If there are none (empty-week state),
 // fall back to recent events so the map still answers "where do things happen?"
-const mapEvents: EventFromDB[] =
-    allUpcomingEvents.length > 0 ? allUpcomingEvents : recentEvents;
-
-
-// Range label for "this week"
-function fmtMonthDay(d: Date) {
-    return d.toLocaleString('default', { month: 'short', day: 'numeric' });
-}
-const today = new Date();
-const weekEnd = new Date();
-weekEnd.setDate(today.getDate() + 6);
-const rangeLabel = `${fmtMonthDay(today)} – ${fmtMonthDay(weekEnd)}`;
+const mapEvents: EventFromDB[] = allUpcomingEvents.length > 0 ? allUpcomingEvents : recentEvents;
 
 const homeJsonLd = {
     '@context': 'https://schema.org',
@@ -173,7 +165,7 @@ const homeJsonLd = {
 const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} total Cebu tech events with source links and trust signals.`;
 ---
 
-<Layout title="Discover Cebu tech events you can verify - cebby">
+<Layout title="Discover Cebu tech events you can verify - cebby" showFooter={true}>
     <Fragment slot="head">
         <SEO
             title="Discover Cebu tech events you can verify - cebby"
@@ -184,282 +176,213 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         <script is:inline type="application/ld+json" set:html={jsonForScript(homeJsonLd)} />
     </Fragment>
 
-    <AppHeader />
+    <AppHeader title="Events" />
 
-    <main class="mx-auto max-w-2xl px-5 pb-32 pt-2">
+    <main class="page">
         {
             error && (
-                <div
-                    class="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
-                    role="alert"
-                >
-                    Failed to load events. Please try again later.
+                <div class="nothing" role="alert">
+                    <h2>The list didn't load</h2>
+                    <p>Reload the page to try again. If it keeps happening, the calendar may still work.</p>
+                    <div class="actions">
+                        <a href="/events" class="btn btn-main">
+                            Reload
+                        </a>
+                        <a href="/calendar" class="btn">
+                            Open the calendar
+                        </a>
+                    </div>
                 </div>
             )
         }
 
-        {/* Page heading + nearby action */}
-        <section class="mb-6">
-            <div class="flex items-start justify-between gap-4">
-                <div class="min-w-0">
-                    <h1 class="text-xl font-bold text-gray-900">This week in Cebu tech</h1>
-                    <p class="mt-1 text-xs font-medium text-gray-500">{rangeLabel}</p>
-                </div>
-                <div class="flex flex-shrink-0 items-center gap-2">
-                    <button
-                        type="button"
-                        id="nearby-button"
-                        class="press-sm chip-tactile chip-inactive nearby-action"
-                        aria-pressed="false"
-                    >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/>
-                            <circle cx="12" cy="10" r="3"/>
-                        </svg>
-                        <span>Near me</span>
-                    </button>
-                </div>
-            </div>
-            {
-                isQuietWeek && (
-                    <div class="events-section-in card-tactile mt-4 flex items-center gap-3 p-4" style="animation-delay: 200ms">
-                        <span class="relative flex h-2 w-2 flex-shrink-0">
-                            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-300 opacity-75" />
-                            <span class="relative inline-flex h-2 w-2 rounded-full bg-purple-500" />
-                        </span>
-                        <div class="text-sm text-gray-600">
-                            <span class="font-semibold text-gray-900">Quiet week.</span>{' '}
-                            We check sources every few hours — new events show up here automatically.
-                        </div>
-                    </div>
-                )
-            }
-        </section>
+        <div class="agenda">
+            <aside class="ahead" aria-label="The weeks ahead">
+                <ol class="days">
+                    {
+                        ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((name) => (
+                            <li class="days-name" aria-hidden="true">
+                                {name}
+                            </li>
+                        ))
+                    }
+                    {
+                        days.map(({ day, on, date, number, month }) => (
+                            <li class:list={[day < today && 'is-past', day === today && 'is-today']}>
+                                {on.length > 0 ? (
+                                    <a
+                                        href={`#event-${on[0].id}`}
+                                        aria-label={`${date}: ${on.map((event) => event.name).join(', ')}`}
+                                        title={on.map((event) => event.name).join('\n')}
+                                    >
+                                        {month && <small>{month}</small>}
+                                        {number}
+                                    </a>
+                                ) : (
+                                    <span aria-current={day === today ? 'date' : undefined}>
+                                        {month && <small>{month}</small>}
+                                        {number}
+                                    </span>
+                                )}
+                            </li>
+                        ))
+                    }
+                </ol>
 
-        <section id="nearby-panel" class="events-section-in mb-6" aria-live="polite" hidden>
-            <div class="card-tactile p-4">
-                <div class="flex items-start gap-3">
-                    <div
-                        class="date-chip date-chip-purple flex h-11 w-11 flex-shrink-0 items-center justify-center"
-                        style="padding: 0"
-                    >
-                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" class="text-purple-700" aria-hidden="true">
-                            <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5.64 5.64l2.12 2.12M16.24 16.24l2.12 2.12M18.36 5.64l-2.12 2.12M7.76 16.24l-2.12 2.12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                            <circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.8"/>
-                        </svg>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <div id="nearby-title" class="text-sm font-extrabold text-gray-900">
-                            Find events near you
-                        </div>
-                        <p id="nearby-message" class="mt-1 text-xs leading-relaxed text-gray-500">
-                            Cebby will ask for your location once, then sort mapped venues by distance.
-                        </p>
-
-                        <div id="nearby-results" class="mt-3 space-y-2" hidden></div>
-
-                        <div id="nearby-area-fallback" class="mt-4" hidden>
-                            <div class="mb-2 text-[11px] font-bold uppercase text-gray-400">
-                                Choose an area instead
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                <button type="button" class="press-sm chip-tactile chip-inactive nearby-area-chip !text-xs" data-area-label="IT Park" data-area-lat="10.3305" data-area-lng="123.907">
-                                    IT Park
-                                </button>
-                                <button type="button" class="press-sm chip-tactile chip-inactive nearby-area-chip !text-xs" data-area-label="Cebu Business Park" data-area-lat="10.318" data-area-lng="123.906">
-                                    Business Park
-                                </button>
-                                <button type="button" class="press-sm chip-tactile chip-inactive nearby-area-chip !text-xs" data-area-label="Mandaue" data-area-lat="10.339" data-area-lng="123.939">
-                                    Mandaue
-                                </button>
-                                <button type="button" class="press-sm chip-tactile chip-inactive nearby-area-chip !text-xs" data-area-label="SM Seaside" data-area-lat="10.281" data-area-lng="123.881">
-                                    SM Seaside
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="mt-4 flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                id="nearby-map-button"
-                                class="press-sm nearby-panel-action nearby-map-cta !text-xs"
-                                aria-expanded="false"
-                                hidden
-                            >
-                                <svg class="nearby-panel-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/>
-                                    <circle cx="12" cy="10" r="3"/>
+                {
+                    upcoming.length > 0 && (
+                        <div class="near">
+                            <button type="button" id="nearby-button" class="btn" aria-pressed="false">
+                                <svg
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2.25"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" />
+                                    <circle cx="12" cy="10" r="3" />
                                 </svg>
-                                <span data-map-button-label>View map</span>
+                                <span>Near me</span>
                             </button>
-                            <button
-                                type="button"
-                                id="nearby-clear-button"
-                                class="press-sm nearby-panel-action nearby-clear-action !text-xs"
-                                aria-label="Clear Near me sorting"
-                                hidden
-                            >
-                                Clear
-                            </button>
+                            <section id="nearby-panel" aria-live="polite" hidden>
+                                <h2 id="nearby-title">Find events near you</h2>
+                                <p id="nearby-message" class="soft">
+                                    Cebby will ask for your location once, then sort mapped venues by distance.
+                                </p>
+                                <div id="nearby-results" hidden />
+                                <div id="nearby-area-fallback" hidden>
+                                    <p>Or start from</p>
+                                    <div class="actions">
+                                        {[
+                                            ['IT Park', '10.3305', '123.907', 'IT Park'],
+                                            ['Business Park', '10.318', '123.906', 'Cebu Business Park'],
+                                            ['Mandaue', '10.339', '123.939', 'Mandaue'],
+                                            ['SM Seaside', '10.281', '123.881', 'SM Seaside'],
+                                        ].map(([text, lat, lng, area]) => (
+                                            <button
+                                                type="button"
+                                                class="btn"
+                                                data-area-label={area}
+                                                data-area-lat={lat}
+                                                data-area-lng={lng}
+                                            >
+                                                {text}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div class="actions near-actions">
+                                    <button
+                                        type="button"
+                                        id="nearby-map-button"
+                                        class="btn btn-main"
+                                        aria-expanded="false"
+                                        hidden
+                                    >
+                                        <span data-map-button-label>View map</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="nearby-clear-button"
+                                        class="btn"
+                                        aria-label="Clear Near me sorting"
+                                        hidden
+                                    >
+                                        Clear
+                                    </button>
+                                </div>
+                            </section>
                         </div>
-                    </div>
+                    )
+                }
+            </aside>
+
+            <div class="agenda-list">
+                <section id="map-view-section" aria-label="Event map" hidden>
+                    <MapView events={mapEvents} />
+                </section>
+
+                {
+                    upcoming.length > 0 ? (
+                        <ol class="event-list event-list-lead" data-nearby-sort-group>
+                            {upcoming.map((event, i) => {
+                                const location = getEventLocationMeta(event);
+                                return (
+                                    <li
+                                        id={`event-${event.id}`}
+                                        class:list={[event.is_featured && 'is-lead']}
+                                        data-event-card
+                                        data-event-id={event.id}
+                                        data-location-kind={location.kind}
+                                        data-lat={location.kind === 'mapped' ? String(location.lat) : undefined}
+                                        data-lng={location.kind === 'mapped' ? String(location.lng) : undefined}
+                                        data-location-name={location.name}
+                                    >
+                                        <EventRow
+                                            event={event}
+                                            heading="h2"
+                                            priority={i === 0}
+                                            live={happeningEvents.some((live) => live.id === event.id)}
+                                        />
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    ) : (
+                        !error && (
+                            <div class="nothing">
+                                <h2>Nothing announced yet</h2>
+                                <p>
+                                    New events show up here as soon as we find them. Meanwhile, here is what just
+                                    finished.
+                                </p>
+                            </div>
+                        )
+                    )
+                }
+
+                <div class="agenda-end">
+                    <p>
+                        {upcoming.length > 0 && <strong>That's everything announced so far. </strong>}
+                        We check Luma, Eventbrite, Meetup and Facebook every few hours. Subscribe once and new events land
+                        in your own calendar.
+                    </p>
+                    <a href="/calendar#subscribe" class="btn btn-main">
+                        <svg
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            aria-hidden="true"
+                        >
+                            <path
+                                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                            ></path>
+                        </svg>
+                        Subscribe to the calendar
+                    </a>
                 </div>
             </div>
-        </section>
+        </div>
 
-        <script
-            is:inline
-            type="application/json"
-            id="nearby-events-data"
-            set:html={jsonForScript(nearbyEventsData)}
-        />
+        <script is:inline type="application/json" id="nearby-events-data" set:html={jsonForScript(nearbyEventsData)} />
 
-        {/* Featured event spotlight — only for published upcoming events with is_featured=true */}
-        {
-            (() => {
-                const featuredUpcoming = allUpcomingEvents.filter((e: EventFromDB) => e.is_featured && e.status === 'published');
-                if (featuredUpcoming.length === 0) return null;
-                const spotlight = featuredUpcoming[0];
-                return (
-                    <section class="events-section-in mb-10" style="animation-delay: 80ms" data-section="featured">
-                        <div class="mb-4 flex items-baseline gap-2">
-                            <span class="relative flex h-2 w-2">
-                                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-300 opacity-75" />
-                                <span class="relative inline-flex h-2 w-2 rounded-full bg-purple-600" />
-                            </span>
-                            <h2 class="text-xl font-bold text-gray-900">Featured event</h2>
-                        </div>
-                        <EventCard event={spotlight} variant="upcoming" />
-                    </section>
-                );
-            })()
-        }
-
-        {/* Map view (optional context for nearby mode) */}
-        <section id="map-view-section" class="mb-10" aria-label="Event map" hidden>
-            {allUpcomingEvents.length === 0 && mapEvents.length > 0 && (
-                <div class="mb-3 rounded-2xl bg-purple-50 px-4 py-3 text-sm text-purple-900 ring-1 ring-purple-100">
-                    <span class="font-semibold">No upcoming events this week</span> — here's where Cebu tech usually meets.
-                </div>
-            )}
-            <MapView events={mapEvents} />
-        </section>
-
-        {/* Happening now */}
-        {
-            happeningEvents.length > 0 && (
-                <section class="events-section-in mb-10" style="animation-delay: 200ms" data-section="happening">
-                    <h2 class="mb-4 flex items-center gap-2 text-xl font-bold text-gray-900">
-                        <span class="relative flex h-2.5 w-2.5">
-                            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
-                            <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
-                        </span>
-                        Happening now
-                    </h2>
-                    <div class="space-y-5" data-nearby-sort-group>
-                        {happeningEvents.map((event: EventFromDB) => {
-                            const location = getEventLocationMeta(event);
-                            return (
-                                <div
-                                    data-event-card
-                                    data-event-id={event.id}
-                                    data-location-kind={location.kind}
-                                    data-lat={location.kind === 'mapped' ? String(location.lat) : undefined}
-                                    data-lng={location.kind === 'mapped' ? String(location.lng) : undefined}
-                                    data-location-name={location.name}
-                                >
-                                    <EventCard event={event} variant="upcoming" />
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            )
-        }
-
-        {/* This week */}
-        {
-            thisWeek.length > 0 && (
-                <section class="events-section-in mb-10" style="animation-delay: 280ms" data-section="this-week">
-                    <h2 class="mb-4 text-xl font-bold text-gray-900">This week</h2>
-                    <div class="space-y-5" data-nearby-sort-group>
-                        {thisWeek.map((event: EventFromDB) => {
-                            const location = getEventLocationMeta(event);
-                            return (
-                                <div
-                                    data-event-card
-                                    data-event-id={event.id}
-                                    data-location-kind={location.kind}
-                                    data-lat={location.kind === 'mapped' ? String(location.lat) : undefined}
-                                    data-lng={location.kind === 'mapped' ? String(location.lng) : undefined}
-                                    data-location-name={location.name}
-                                >
-                                    <EventCard event={event} variant="upcoming" />
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            )
-        }
-
-        {/* Coming up */}
-        {
-            comingUp.length > 0 && (
-                <section class="events-section-in mb-10" style="animation-delay: 360ms" data-section="coming-up">
-                    <h2 class="mb-4 text-xl font-bold text-gray-900">Coming up</h2>
-                    <div class="space-y-5" data-nearby-sort-group>
-                        {comingUp.map((event: EventFromDB) => {
-                            const location = getEventLocationMeta(event);
-                            return (
-                                <div
-                                    data-event-card
-                                    data-event-id={event.id}
-                                    data-location-kind={location.kind}
-                                    data-lat={location.kind === 'mapped' ? String(location.lat) : undefined}
-                                    data-lng={location.kind === 'mapped' ? String(location.lng) : undefined}
-                                    data-location-name={location.name}
-                                >
-                                    <EventCard event={event} variant="upcoming" />
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
-            )
-        }
-
-        {/* Empty state — only when there's truly nothing to show (no upcoming AND no past). */}
-        {
-            isQuietWeek && past.length === 0 && (
-                <section class="events-section-in mb-10" style="animation-delay: 280ms" data-list-only>
-                    <div class="card-tactile p-8 text-center">
-                        <div class="mb-2 text-base font-extrabold text-gray-900">
-                            Nothing tracked yet
-                        </div>
-                        <p class="text-sm text-gray-500">
-                            We're checking sources every few hours. Subscribe to the calendar so events show up
-                            automatically when they appear.
-                        </p>
-                    </div>
-                </section>
-            )
-        }
-
-        {/* Past events */}
         {
             past.length > 0 && (
-                <section class="mb-10" data-section="recent">
-                    <div class="events-section-in" style="animation-delay: 280ms">
-                        <h2 class="mb-1 text-xl font-bold text-gray-900">Past events</h2>
-                        <p class="mb-4 text-sm text-gray-500">
-                            {isQuietWeek ? 'While we wait for the next one — what just wrapped:' : 'What recently happened in the Cebu tech scene.'}
-                        </p>
-                    </div>
-                    <div class="space-y-5">
-                        {past.map((event: EventFromDB, index: number) => (
-                            <div class="events-section-in" style={`animation-delay: ${360 + index * 70}ms`}>
-                                <EventCard event={event} variant="recent" />
+                <section class="past">
+                    <h2>Just finished</h2>
+                    <div class="event-columns">
+                        {past.map((event) => (
+                            <div>
+                                <EventRow event={event} brief />
                             </div>
                         ))}
                     </div>
@@ -467,45 +390,9 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
             )
         }
 
-        {/* Calendar subscribe nudge */}
-        <section id="subscribe-card-host" class="events-section-in mt-12" style="animation-delay: 600ms">
-            <div class="vt-surface card-tactile flex items-center gap-4 p-5">
-                <div
-                    class="vt-icon date-chip date-chip-purple flex h-12 w-12 flex-shrink-0 items-center justify-center"
-                    style="padding: 0"
-                >
-                    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" class="text-purple-700">
-                        <path
-                            d="M3 8h16M5 4h12a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM7 2v4M15 2v4"
-                            stroke="currentColor"
-                            stroke-width="1.75"
-                            stroke-linecap="round"
-                        ></path>
-                    </svg>
-                </div>
-                <div class="min-w-0 flex-1">
-                    <div class="vt-headline text-sm font-extrabold text-gray-900">
-                        Never miss a Cebu tech event
-                    </div>
-                    <div class="vt-subline mt-0.5 text-xs text-gray-500">
-                        Subscribe once, all events appear in your calendar.
-                    </div>
-                </div>
-                <a href="/calendar" class="press-sm btn-primary-tactile flex-shrink-0">
-                    Subscribe
-                </a>
-            </div>
-        </section>
-
-        <p class="mt-10 text-center text-sm text-gray-500">
+        <p class="soft">
             Notice something missing or wrong?{' '}
-            <button
-                type="button"
-                data-open-feedback
-                class="font-semibold text-gray-700 underline-offset-4 transition-colors hover:text-purple-700 hover:underline"
-            >
-                Send feedback
-            </button>
+            <button type="button" data-open-feedback class="text-link">Tell us</button>
         </p>
     </main>
 
@@ -621,8 +508,6 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         if (!nearbyButton) return;
         nearbyButton.disabled = busy;
         nearbyButton.setAttribute('aria-pressed', String(active));
-        nearbyButton.classList.toggle('chip-active', active);
-        nearbyButton.classList.toggle('chip-inactive', !active);
         const label = nearbyButton.querySelector('span');
         if (label) label.textContent = busy ? 'Finding…' : active ? 'Nearest first' : 'Near me';
     }
@@ -672,14 +557,11 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         if (!row) {
             row = document.createElement('div');
             row.dataset.distanceRow = '';
-            row.className = 'near-distance-row mt-3 flex flex-wrap items-center gap-2';
+            row.className = 'near-distance';
             body.appendChild(row);
         }
-        clearNode(row);
-        const pill = document.createElement('span');
-        pill.className = `near-distance-pill ${tone === 'mapped' ? 'near-distance-pill-mapped' : 'near-distance-pill-muted'}`;
-        pill.textContent = label;
-        row.appendChild(pill);
+        row.textContent = label;
+        row.classList.toggle('is-known', tone === 'mapped');
     }
 
     function removeDistanceRows() {
@@ -709,8 +591,10 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
             cards.sort((a, b) => {
                 const aDistance = a.dataset.eventId ? distances.get(a.dataset.eventId) : undefined;
                 const bDistance = b.dataset.eventId ? distances.get(b.dataset.eventId) : undefined;
-                const aScore = typeof aDistance === 'number' ? aDistance : a.dataset.locationKind === 'online' ? 100000 : 200000;
-                const bScore = typeof bDistance === 'number' ? bDistance : b.dataset.locationKind === 'online' ? 100000 : 200000;
+                const aScore =
+                    typeof aDistance === 'number' ? aDistance : a.dataset.locationKind === 'online' ? 100000 : 200000;
+                const bScore =
+                    typeof bDistance === 'number' ? bDistance : b.dataset.locationKind === 'online' ? 100000 : 200000;
                 if (aScore !== bScore) return aScore - bScore;
                 return Number(a.dataset.originalIndex ?? 0) - Number(b.dataset.originalIndex ?? 0);
             });
@@ -741,27 +625,22 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
             return;
         }
 
-        closest.forEach(({ event, distance }, index) => {
+        closest.forEach(({ event, distance }) => {
             const link = document.createElement('a');
             link.href = event.href;
-            link.className = 'nearby-result-row press-sm';
-
-            const rank = document.createElement('span');
-            rank.className = 'nearby-result-rank';
-            rank.textContent = String(index + 1);
-            link.appendChild(rank);
+            link.className = 'nearby-result';
 
             const copy = document.createElement('span');
-            copy.className = 'min-w-0 flex-1';
+            copy.className = 'nearby-result-text';
 
             const name = document.createElement('span');
-            name.className = 'block truncate text-sm font-bold text-gray-900';
+            name.className = 'nearby-result-name';
             name.textContent = event.name;
             copy.appendChild(name);
 
             const meta = document.createElement('span');
-            meta.className = 'block truncate text-xs text-gray-500';
-            meta.textContent = `${formatDistance(distance)} from ${coords.label} · ${event.location.name}`;
+            meta.className = 'nearby-result-where';
+            meta.textContent = `${formatDistance(distance)}, ${event.location.name}`;
             copy.appendChild(meta);
 
             link.appendChild(copy);
@@ -822,14 +701,15 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         if (nearbyClearButton) nearbyClearButton.hidden = false;
         syncMapUserLocation();
 
-        const trailing = unavailableCount > 0
-            ? ` ${unavailableCount} event${unavailableCount === 1 ? '' : 's'} ${unavailableCount === 1 ? 'stays' : 'stay'} after mapped venues.`
-            : '';
+        const trailing =
+            unavailableCount > 0
+                ? ` ${unavailableCount} event${unavailableCount === 1 ? '' : 's'} ${unavailableCount === 1 ? 'stays' : 'stay'} after mapped venues.`
+                : '';
         setPanel(
             `Nearest from ${coords.label}`,
             mappedCount > 0
-                ? `Sorted mapped venues by distance within each date group.${trailing}`
-                : 'No upcoming event venues have coordinates yet.'
+                ? `The list is now sorted by distance.${trailing}`
+                : 'No upcoming event venues have coordinates yet.',
         );
         saveNearbyState(coords);
     }
@@ -840,7 +720,10 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         if (nearbyResults) nearbyResults.hidden = true;
 
         if (nearbyEvents.length === 0) {
-            setPanel('No upcoming events to sort', 'When new Cebu tech events appear, Near me can rank the mapped venues.');
+            setPanel(
+                'No upcoming events to sort',
+                'When new Cebu tech events appear, Near me can rank the mapped venues.',
+            );
             if (nearbyClearButton) nearbyClearButton.hidden = false;
             return;
         }
@@ -861,7 +744,10 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         const requestId = ++locationRequestSeq;
         setNearbyButtonState(false, true);
         if (nearbyClearButton) nearbyClearButton.hidden = false;
-        setPanel('Finding nearby events…', 'Your location stays in this browser session and is only used to calculate distance.');
+        setPanel(
+            'Finding nearby events…',
+            'Your location stays in this browser session and is only used to calculate distance.',
+        );
 
         navigator.geolocation.getCurrentPosition(
             (position) => {
@@ -876,11 +762,14 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
             () => {
                 if (requestId !== locationRequestSeq) return;
                 setNearbyButtonState(false);
-                setPanel('Choose an area', 'Location is off. Pick a Cebu area to sort events without sharing your exact location.');
+                setPanel(
+                    'Choose an area',
+                    'Location is off. Pick a Cebu area to sort events without sharing your exact location.',
+                );
                 if (nearbyFallback) nearbyFallback.hidden = false;
                 if (nearbyClearButton) nearbyClearButton.hidden = false;
             },
-            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
         );
     }
 
@@ -957,7 +846,7 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
             const target = event.target;
             if (target instanceof Element && target.closest('a')) saveNearbyState();
         },
-        { capture: true }
+        { capture: true },
     );
 
     restoreNearbyFromSession();
@@ -965,184 +854,168 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
 </script>
 
 <style>
-    .nearby-action {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 2.25rem;
-        white-space: nowrap;
+    .agenda {
+        display: grid;
+        gap: 2.25rem;
     }
-    .nearby-action:disabled {
-        cursor: wait;
-        opacity: 0.75;
+    .agenda-list {
+        min-width: 0;
     }
-    .nearby-action[aria-pressed="true"] {
-        cursor: default;
+    .agenda-list li {
+        scroll-margin-top: 1.5rem;
     }
-    .nearby-action[aria-pressed="true"]:active {
-        transform: none;
-    }
-    .nearby-action svg {
-        flex-shrink: 0;
-    }
-    .nearby-panel-action {
-        display: inline-flex;
-        min-height: 2.35rem;
-        align-items: center;
-        justify-content: center;
-        border-radius: 999px;
-        font-weight: 900;
-        line-height: 1;
-        white-space: nowrap;
-        transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
-    }
-    .nearby-panel-icon {
-        flex-shrink: 0;
-    }
-    .nearby-map-cta {
-        gap: 0.45rem;
-        padding: 0.68rem 1rem;
-        background: linear-gradient(180deg, #a855f7 0%, #7e22ce 100%);
-        color: #fff;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.25),
-            inset 0 -1px 0 rgba(88, 28, 135, 0.38),
-            0 2px 4px rgba(126, 34, 206, 0.18),
-            0 8px 18px rgba(126, 34, 206, 0.16);
-    }
-    .nearby-map-cta:hover {
-        background: linear-gradient(180deg, #9333ea 0%, #6b21a8 100%);
-    }
-    .nearby-clear-action {
-        padding: 0.68rem 0.95rem;
-        border: 1px solid rgba(120, 113, 108, 0.18);
-        background: transparent;
-        color: #78716c;
-        box-shadow: none;
-    }
-    .nearby-clear-action:hover {
-        border-color: rgba(120, 113, 108, 0.3);
-        background: rgba(250, 250, 249, 0.76);
-        color: #44403c;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.7),
-            0 1px 2px rgba(68, 64, 60, 0.06);
-    }
-    :global(.chip-tactile.hidden),
-    :global([hidden]) {
-        display: none !important;
-    }
-
-    :global(.near-distance-pill) {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        border-radius: 999px;
-        padding: 0.35rem 0.7rem;
-        font-size: 12px;
-        font-weight: 800;
-        line-height: 1;
-    }
-    :global(.near-distance-pill::before) {
-        content: "";
-        display: inline-block;
-        height: 0.45rem;
-        width: 0.45rem;
-        border-radius: 999px;
-        background: currentColor;
-        opacity: 0.65;
-    }
-    :global(.near-distance-pill-mapped) {
-        background: linear-gradient(180deg, #eff6ff 0%, #bfdbfe 100%);
-        color: #1d4ed8;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.75),
-            inset 0 -1px 0 rgba(29, 78, 216, 0.12),
-            0 1px 2px rgba(29, 78, 216, 0.1),
-            0 2px 6px rgba(29, 78, 216, 0.08);
-    }
-    :global(.near-distance-pill-muted) {
-        background: linear-gradient(180deg, #fafaf9 0%, #e7e5e4 100%);
-        color: #57534e;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.75),
-            inset 0 -1px 0 rgba(87, 83, 78, 0.1),
-            0 1px 2px rgba(87, 83, 78, 0.08);
-    }
-    :global(.nearby-result-row) {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.7);
-        padding: 0.65rem 0.75rem;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.9),
-            inset 0 0 0 1px rgba(15, 15, 15, 0.04),
-            0 1px 2px rgba(15, 15, 15, 0.04);
-    }
-    :global(.nearby-result-rank) {
-        display: inline-flex;
-        height: 1.55rem;
-        width: 1.55rem;
-        flex-shrink: 0;
-        align-items: center;
-        justify-content: center;
-        border-radius: 999px;
-        background: linear-gradient(180deg, #faf5ff 0%, #e9d5ff 100%);
-        color: #7e22ce;
-        font-size: 12px;
-        font-weight: 900;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.8),
-            0 1px 2px rgba(126, 34, 206, 0.1);
-    }
-
-    @keyframes events-section-in {
-        0%   { transform: translateY(10px); opacity: 0; }
-        100% { transform: translateY(0); opacity: 1; }
-    }
-    .events-section-in {
-        animation: events-section-in 360ms cubic-bezier(0.2, 0, 0, 1) backwards;
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .events-section-in {
-            animation: none;
+    @media (min-width: 1000px) {
+        .agenda {
+            grid-template-columns: minmax(0, 1fr) 21rem;
+            gap: clamp(3rem, 6vw, 5.5rem);
+            align-items: start;
+        }
+        .ahead {
+            order: 2;
+            position: sticky;
+            top: 2rem;
         }
     }
 
-    /* Subscribe-card → /calendar morph: gated by viewport visibility.
-       Long-distance morphs from below-fold to the target page's position
-       read as "card flying up from nowhere" — applying view-transition-name
-       only when the source is on-screen at click time keeps the in-place
-       morph (when scrolled to the card) and degrades gracefully to a quiet
-       fade-in at the target (when scrolled past the card). */
-    #subscribe-card-host[data-vt-active] .vt-surface  { view-transition-name: subscribe-card-surface;  }
-    #subscribe-card-host[data-vt-active] .vt-icon     { view-transition-name: subscribe-card-icon;     }
-    #subscribe-card-host[data-vt-active] .vt-headline { view-transition-name: subscribe-card-headline; }
-    #subscribe-card-host[data-vt-active] .vt-subline  { view-transition-name: subscribe-card-subline;  }
-</style>
+    .days {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0.25rem;
+        max-width: 26rem;
+        text-align: center;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+    .days-name {
+        padding-bottom: 0.25rem;
+        font-size: 0.75rem;
+        color: var(--ink-soft);
+    }
+    .days :is(a, span) {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 2.75rem;
+        border-radius: 12px;
+        line-height: 1.05;
+    }
+    .days small {
+        font-size: 0.6875rem;
+        font-weight: 700;
+    }
+    .days a {
+        background: var(--day);
+        color: var(--ink);
+        font-weight: 800;
+        transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .days a:hover {
+        transform: scale(1.08);
+    }
+    .days .is-past span {
+        color: rgb(77 86 120 / 0.55);
+    }
+    .days .is-today :is(a, span) {
+        box-shadow: inset 0 0 0 2px var(--violet);
+    }
+    .days .is-today a {
+        box-shadow:
+            0 0 0 2px var(--ground),
+            0 0 0 4px var(--violet);
+    }
 
-<script is:inline>
-    // Viewport-gated VT names — see CSS comment above.
-    (() => {
-        const host = document.getElementById('subscribe-card-host');
-        if (!host) return;
-        const sync = () => {
-            const r = host.getBoundingClientRect();
-            const inView = r.top < window.innerHeight && r.bottom > 0;
-            host.toggleAttribute('data-vt-active', inView);
-        };
-        // Set initial state synchronously so the VT capture on initial
-        // pagereveal sees the right state.
-        sync();
-        // Track scroll changes via IntersectionObserver (cheap, passive).
-        const obs = new IntersectionObserver((entries) => {
-            host.toggleAttribute('data-vt-active', !!entries[0]?.isIntersecting);
-        }, { threshold: 0.01 });
-        obs.observe(host);
-        // Re-sync just before any cross-doc VT capture in case the
-        // observer hasn't settled yet at click time.
-        window.addEventListener('pagehide', sync);
-    })();
-</script>
+    /* On a phone the list comes sooner: this week and the next. */
+    @media (max-width: 639px) {
+        .days li:nth-child(n + 22) {
+            display: none;
+        }
+    }
+
+    .near {
+        margin-top: 1.25rem;
+    }
+    #nearby-panel {
+        margin-top: 1.25rem;
+    }
+    #nearby-title {
+        font-size: 1.1875rem;
+    }
+    #nearby-message {
+        margin-top: 0.35rem;
+        font-size: 0.9375rem;
+        line-height: 1.5;
+    }
+    #nearby-results,
+    #nearby-area-fallback,
+    .near-actions {
+        margin-top: 1rem;
+    }
+    #nearby-area-fallback p {
+        margin-bottom: 0.5rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+    }
+    :global(.nearby-result) {
+        display: block;
+        padding: 0.75rem 0;
+        border-top: 1px solid var(--line);
+        line-height: 1.35;
+    }
+    :global(.nearby-result:hover .nearby-result-name) {
+        color: var(--violet);
+    }
+    :global(.nearby-result span) {
+        display: block;
+    }
+    :global(.nearby-result-name) {
+        font-weight: 700;
+    }
+    :global(.nearby-result-where) {
+        font-size: 0.875rem;
+        color: var(--ink-soft);
+    }
+    :global(.near-distance) {
+        margin-top: 0.45rem;
+        font-size: 0.9375rem;
+        color: var(--ink-soft);
+    }
+    :global(.near-distance.is-known) {
+        font-weight: 800;
+        color: var(--ink);
+    }
+    :global([hidden]) {
+        display: none !important;
+    }
+    #map-view-section {
+        margin-bottom: 2rem;
+    }
+
+    .agenda-end {
+        display: grid;
+        justify-items: start;
+        gap: 1.25rem;
+        padding-top: 2rem;
+        line-height: 1.6;
+        color: var(--ink-soft);
+    }
+    .agenda-end p {
+        max-width: 36rem;
+    }
+    .agenda-end strong {
+        color: var(--ink);
+    }
+    .past {
+        margin-block: clamp(3.5rem, 8vw, 6rem) 3rem;
+    }
+    .past h2 {
+        margin-bottom: 1.25rem;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .days a,
+        .days a:hover {
+            transition: none;
+            transform: none;
+        }
+    }
+</style>

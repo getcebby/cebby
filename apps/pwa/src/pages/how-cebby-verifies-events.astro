@@ -4,11 +4,10 @@ export const prerender = false;
 import Layout from '../layouts/Layout.astro';
 import AppHeader from '../components/AppHeader.astro';
 import SEO from '../components/SEO.astro';
-import { TRUST_BADGES, getTrustPillClass } from '../lib/event-trust';
+import { TRUST_BADGES } from '../lib/event-trust';
 import type { ReliabilityMetrics } from './api/reliability-metrics';
 
-const metaDescription =
-    'How Cebby checks Cebu tech event listings, shows sources, and handles corrections.';
+const metaDescription = 'How Cebby checks Cebu tech event listings, shows sources, and handles corrections.';
 
 // What counts as a Cebby event (spec 2026-11-05-eventbrite-finding-design.md,
 // Decisions 2 and 3). Keep in step with services/core/supabase/shared/cebu-rule.ts.
@@ -38,15 +37,15 @@ const checks = [
     },
     {
         label: 'Freshness matters',
-        text: 'Imported events keep a last-checked timestamp from the source row. Fresh checks are more useful than a large stale feed.',
+        text: 'Each event page says when Cebby last checked its source.',
     },
     {
         label: 'Trust is labeled',
-        text: 'Badges separate signed Cebby partnerships, vouched organizers, imports, community sources, and listings that still need review.',
+        text: 'Labels separate signed Cebby partnerships, vouched organizers, imports, community sources, and listings that still need review.',
     },
     {
         label: 'Corrections stay easy',
-        text: 'If a date, location, source, cancellation, or duplicate looks wrong, the event page has structured report buttons.',
+        text: 'If a date, location, source, cancellation, or duplicate looks wrong, the event page has a button for it.',
     },
 ];
 
@@ -54,8 +53,8 @@ let metrics: ReliabilityMetrics | null = null;
 try {
     const response = await fetch(new URL('/api/reliability-metrics', Astro.url));
     if (response.ok) {
-        const payload = await response.json() as { available?: boolean; metrics?: ReliabilityMetrics | null };
-        metrics = payload.available ? payload.metrics ?? null : null;
+        const payload = (await response.json()) as { available?: boolean; metrics?: ReliabilityMetrics | null };
+        metrics = payload.available ? (payload.metrics ?? null) : null;
     }
 } catch (error) {
     console.warn('[verify-events] reliability metrics unavailable:', error);
@@ -74,34 +73,20 @@ function fmtDate(iso: string | null): string {
     });
 }
 
-const metricCards = metrics
+const snapshot = metrics
     ? [
-        {
-            value: `${metrics.sourced_percent}%`,
-            label: 'with source links',
-            note: `${metrics.sourced_upcoming_events}/${metrics.total_upcoming_events} upcoming events`,
-        },
-        {
-            value: `${metrics.partner_percent}%`,
-            label: 'Cebby partners',
-            note: `${metrics.partner_upcoming_events} upcoming events`,
-        },
-        {
-            value: `${metrics.trusted_organizer_percent}%`,
-            label: 'trusted organizers',
-            note: `${metrics.trusted_organizer_upcoming_events} upcoming events`,
-        },
-        {
-            value: `${metrics.checked_24h_percent}%`,
-            label: 'checked in 24h',
-            note: `latest check ${fmtDate(metrics.latest_checked_at)}`,
-        },
-        {
-            value: `${metrics.multi_source_percent}%`,
-            label: 'multi-source',
-            note: `${metrics.multi_source_upcoming_events} cross-posted events`,
-        },
-    ]
+          {
+              label: 'Link to their source',
+              text: `${metrics.sourced_percent}% (${metrics.sourced_upcoming_events} of ${metrics.total_upcoming_events} upcoming events)`,
+          },
+          {
+              label: 'Checked in 24 hours',
+              text: `${metrics.checked_24h_percent}%, latest check ${fmtDate(metrics.latest_checked_at)}`,
+          },
+          { label: 'Trusted organizers', text: `${metrics.trusted_organizer_percent}%` },
+          { label: 'Cebby partners', text: `${metrics.partner_percent}%` },
+          { label: 'Seen in two places', text: `${metrics.multi_source_percent}%` },
+      ]
     : [];
 ---
 
@@ -110,88 +95,113 @@ const metricCards = metrics
         <SEO title="How Cebby verifies events - cebby" description={metaDescription} />
     </Fragment>
 
-    <AppHeader showSearch={false} />
+    <AppHeader title="How Cebby verifies events" />
 
-    <main class="mx-auto max-w-3xl px-5 pb-20 pt-2">
-        <section class="mb-8">
-            <p class="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-500">Trust</p>
-            <h1 class="text-2xl font-extrabold text-gray-900">How Cebby verifies events</h1>
-            <p class="mt-3 max-w-2xl text-sm leading-relaxed text-gray-600">
-                Cebby is a discovery layer, not the event organizer. The goal is to make each listing easy to verify:
-                where it came from, how recently it was checked, and what to do if something looks wrong.
-            </p>
+    <main class="page page-sections">
+        <p class="intro">
+            Cebby finds events, it doesn't run them. So every listing shows where it came from, when it was last
+            checked, and how to tell us if something is wrong.
+        </p>
+
+        <section class="split">
+            <h2>What gets listed</h2>
+            <dl class="facts">
+                {
+                    inclusion.map((item) => (
+                        <div>
+                            <dt>{item.label}</dt>
+                            <dd>{item.text}</dd>
+                        </div>
+                    ))
+                }
+            </dl>
         </section>
 
-        <section class="mb-10">
-            <h2 class="text-lg font-bold text-gray-900">What Cebby lists</h2>
-            <p class="mt-1 mb-3 text-sm leading-relaxed text-gray-600">Tech events the Cebu tech community can attend.</p>
-            <div class="grid gap-3">
-                {inclusion.map((item) => (
-                    <div class="card-tactile grid gap-1 p-4 sm:grid-cols-[11rem_1fr] sm:items-baseline sm:gap-2">
-                        <h3 class="text-sm font-extrabold text-gray-900">{item.label}</h3>
-                        <p class="text-sm leading-relaxed text-gray-500">{item.text}</p>
-                    </div>
-                ))}
-            </div>
+        <section class="split">
+            <h2>How it's checked</h2>
+            <dl class="facts">
+                {
+                    checks.map((item) => (
+                        <div>
+                            <dt>{item.label}</dt>
+                            <dd>{item.text}</dd>
+                        </div>
+                    ))
+                }
+            </dl>
         </section>
 
-        {metrics && (
-            <section class="mb-10">
-                <div class="mb-3 flex items-end justify-between gap-3">
+        <section class="split">
+            <h2>What the labels on an event mean</h2>
+            <dl class="facts">
+                {
+                    TRUST_BADGES.map((badge) => (
+                        <div>
+                            <dt
+                                class:list={[
+                                    badge.tone === 'violet' && 'is-partner',
+                                    badge.tone === 'amber' && 'is-warning',
+                                ]}
+                            >
+                                {badge.label}
+                            </dt>
+                            <dd>{badge.description}</dd>
+                        </div>
+                    ))
+                }
+            </dl>
+        </section>
+
+        {
+            metrics && (
+                <section class="split">
+                    <h2>How we're doing right now</h2>
                     <div>
-                        <h2 class="text-lg font-bold text-gray-900">Current reliability snapshot</h2>
-                        <p class="mt-1 text-xs leading-relaxed text-gray-500">
-                            Aggregated from upcoming published events. Updated as the source data changes.
-                        </p>
+                        <dl class="facts">
+                            {snapshot.map((item) => (
+                                <div>
+                                    <dt>{item.label}</dt>
+                                    <dd>{item.text}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                        {metrics.no_source_upcoming_events > 0 && (
+                            <p class="needs-review">
+                                {metrics.no_source_upcoming_events} upcoming event
+                                {metrics.no_source_upcoming_events === 1 ? '' : 's'} still need source review.
+                            </p>
+                        )}
                     </div>
-                    <p class="shrink-0 text-right text-[10px] font-bold uppercase tracking-widest text-gray-400">
-                        {fmtDate(metrics.generated_at)}
-                    </p>
-                </div>
-                <div class="grid gap-3 sm:grid-cols-4">
-                    {metricCards.map((item) => (
-                        <article class="card-tactile p-4">
-                            <div class="text-2xl font-extrabold text-gray-900">{item.value}</div>
-                            <div class="mt-1 text-xs font-extrabold uppercase tracking-wide text-gray-500">{item.label}</div>
-                            <p class="mt-2 text-xs leading-relaxed text-gray-500">{item.note}</p>
-                        </article>
-                    ))}
-                </div>
-                {metrics.no_source_upcoming_events > 0 && (
-                    <p class="mt-3 text-xs leading-relaxed text-amber-700">
-                        {metrics.no_source_upcoming_events} upcoming event{metrics.no_source_upcoming_events === 1 ? '' : 's'} still need source review.
-                    </p>
-                )}
-            </section>
-        )}
+                </section>
+            )
+        }
 
-        <section class="grid gap-3 sm:grid-cols-2">
-            {checks.map((item) => (
-                <article class="card-tactile p-5">
-                    <h2 class="mb-2 text-base font-extrabold text-gray-900">{item.label}</h2>
-                    <p class="text-sm leading-relaxed text-gray-500">{item.text}</p>
-                </article>
-            ))}
-        </section>
-
-        <section class="mt-10">
-            <h2 class="mb-3 text-lg font-bold text-gray-900">What the badges mean</h2>
-            <div class="grid gap-3">
-                {TRUST_BADGES.map((badge) => (
-                    <div class="card-tactile grid gap-2 p-4 sm:grid-cols-[11rem_1fr] sm:items-center">
-                        <span class={`${getTrustPillClass(badge)} w-fit`}>{badge.label}</span>
-                        <p class="text-sm leading-relaxed text-gray-500">{badge.description}</p>
-                    </div>
-                ))}
+        <section class="split">
+            <h2>See something wrong?</h2>
+            <div>
+                <p>
+                    Open the event and use the buttons under "Something wrong here?". We'd rather list fewer events and
+                    get them right.
+                </p>
+                <a href="/events" class="btn btn-main">Go to events</a>
             </div>
-        </section>
-
-        <section class="mt-10 border-t border-gray-200 pt-6">
-            <h2 class="mb-2 text-base font-extrabold text-gray-900">The standard</h2>
-            <p class="text-sm leading-relaxed text-gray-600">
-                A smaller accurate feed is better than a bigger noisy one. Cebby should earn trust by making the
-                evidence visible, not by asking users to trust the brand.
-            </p>
         </section>
     </main>
 </Layout>
+
+<style>
+    .is-partner {
+        color: var(--violet);
+    }
+    .is-warning,
+    .needs-review {
+        color: #92400e;
+    }
+    .needs-review {
+        margin-top: 1rem;
+        font-weight: 600;
+    }
+    .btn {
+        margin-top: 1.25rem;
+    }
+</style>

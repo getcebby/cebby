@@ -30,6 +30,13 @@ export function whenParts(start: string, end?: string | null): [string, string] 
     return [`${date},`, `${opens} to ${at(last.to)}`];
 }
 
+/** "1:00 to 5:00 PM", for a list that already shows the date. */
+export function timeParts(start: string, end?: string | null): string {
+    const last = ending(start, end);
+    if (last && !last.oneSitting) return `${at(Date.parse(start))} to ${day.format(last.to)}, ${at(last.to)}`;
+    return whenParts(start, end)[1];
+}
+
 /** "Happening now," then "until 5:00 PM" */
 export function liveParts(start: string, end?: string | null): [string, string?] {
     const last = ending(start, end);

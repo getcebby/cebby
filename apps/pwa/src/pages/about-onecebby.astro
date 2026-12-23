@@ -14,162 +14,76 @@ const metaDescription =
         <SEO title="About OneCebby — cebby" description={metaDescription} />
     </Fragment>
 
-    <AppHeader showSearch={false} tagline="One account, all of Cebby" />
+    <AppHeader title="About OneCebby" />
 
-    <main class="mx-auto max-w-3xl px-5 pb-20 pt-2">
-        <article class="card-tactile p-8 sm:p-10">
-            <h1 class="mb-2 text-2xl font-extrabold text-gray-900">About OneCebby</h1>
-            <p class="mb-8 text-base text-gray-500">Your unified tech community account.</p>
+    <main class="page page-sections">
+        <p class="intro">
+            One account for Cebu's tech community sites. Sign in with OneCebby and you don't need a new password for
+            each site that uses it.
+        </p>
 
-        <!-- What is OneCebby -->
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">What is OneCebby?</h2>
-            <p class="mb-4">
-                OneCebby is a unified identity service powered by <a
+        <section class="split">
+            <h2>Where it works</h2>
+            <dl class="facts">
+                <div>
+                    <dt>Cebby</dt>
+                    <dd>The Cebu tech events you're looking at now.</dd>
+                </div>
+                <div>
+                    <dt>JavaScript Cebu</dt>
+                    <dd>The website of Cebu's JavaScript community.</dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="split">
+            <h2>Why we made it</h2>
+            <p>
+                Cebu has many tech communities, and each new site used to mean another account. A shared one makes it
+                easier to move between them, and lets the people who build those sites work on the site instead of the
+                sign-in.
+            </p>
+        </section>
+
+        <section class="split">
+            <h2>How it works</h2>
+            <p>
+                <a
                     href="https://logto.io?utm_source=cebby&utm_medium=website&utm_campaign=about_onecebby_page"
                     target="_blank"
-                    class="text-purple-600 hover:underline">Logto</a
-                > that serves as your single sign-on (SSO) account for the entire Cebu tech community ecosystem. Instead
-                of creating separate accounts for every tech app, website, event platform, or community service in Cebu,
-                OneCebby gives you one unified identity across all participating platforms.
-            </p>
-            <p class="mb-4">
-                Think of it as your digital passport to Cebu's vibrant tech scene - one account for accessing Cebby
-                events, community forums, developer tools, startup platforms, and any other tech service that joins the
-                OneCebby ecosystem.
+                    rel="noopener noreferrer"
+                    class="text-link">Logto</a
+                > runs the sign-in for OneCebby. It uses OAuth 2.0 and OpenID Connect, the standards behind most "Sign in
+                with" buttons.
             </p>
         </section>
 
-        <!-- Why OneCebby Exists -->
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">Why OneCebby Exists</h2>
-            <p class="mb-4">
-                OneCebby addresses the fragmentation in Cebu's tech community by providing a unified identity solution:
-            </p>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
-                <li>
-                    <strong>Eliminate Account Fatigue:</strong> No more creating separate accounts for every tech platform,
-                    app, or service in Cebu. One account works everywhere in the ecosystem.
-                </li>
-                <li>
-                    <strong>Seamless Platform Integration:</strong> Whether you're accessing Cebby for events, joining a
-                    developer community, using a startup tool, or participating in a tech forum, your OneCebby account works
-                    across all platforms.
-                </li>
-                <li>
-                    <strong>Community Unification:</strong> Bridge isolated tech communities by providing a common identity
-                    layer that connects developers, designers, entrepreneurs, and tech enthusiasts across different platforms
-                    and services.
-                </li>
-                <li>
-                    <strong>Enterprise-Grade Security:</strong> Powered by Logto's robust authentication infrastructure,
-                    ensuring your identity and data are secure across all connected platforms.
-                </li>
-            </ul>
-        </section>
-
-        <!-- How It Works -->
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">How OneCebby Works</h2>
-            <p class="mb-4">
-                OneCebby leverages Logto's powerful authentication infrastructure to provide a seamless experience:
-            </p>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
-                <li>
-                    <strong>Universal Login:</strong> Sign in once to access all participating Cebu tech platforms and services
-                </li>
-                <li>
-                    <strong>Secure Authentication:</strong> Enterprise-grade security powered by Logto's proven infrastructure
-                </li>
-                <li>
-                    <strong>Cross-Platform Profile:</strong> Your profile and preferences sync across all connected platforms
-                </li>
-                <li><strong>Privacy Controls:</strong> You control what information is shared with each platform</li>
-                <li>
-                    <strong>Developer-Friendly:</strong> Easy integration for Cebu tech platforms wanting to join the ecosystem
-                </li>
-                <li>
-                    <strong>Standards-Based:</strong> Built on OAuth 2.0 and OpenID Connect standards for maximum compatibility
-                </li>
-            </ul>
-        </section>
-
-        <!-- Participating Platforms -->
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">Participating Platforms</h2>
-            <p class="mb-4">OneCebby currently powers authentication for:</p>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
-                <li><strong>Cebby:</strong> Automated tech event discovery and registration platform</li>
-                <li>
-                    <strong>JavaScript Cebu:</strong> Community website and platform for Cebu's JavaScript developer community
-                </li>
-                <li><em>More platforms joining soon...</em></li>
-            </ul>
-            <p class="mb-4">
-                As more Cebu tech platforms adopt OneCebby, your single account will unlock access to an ever-growing
-                ecosystem of community tools, services, and platforms.
-            </p>
-        </section>
-
-        <!-- Vision -->
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">Our Vision</h2>
-            <p class="mb-4">
-                We envision a unified Cebu tech ecosystem where community members can seamlessly move between different
-                platforms, tools, and services without the friction of multiple accounts and identities. OneCebby aims
-                to break down the silos that separate different tech communities in Cebu.
-            </p>
-            <p class="mb-4">
-                By providing a shared identity layer powered by Logto's enterprise-grade infrastructure, OneCebby
-                enables platform developers to focus on building great experiences rather than authentication, while
-                users enjoy seamless access to the entire ecosystem.
-            </p>
-            <p class="mb-4">
-                OneCebby is more than just an authentication system - it's the foundational infrastructure that enables
-                Cebu's tech community to grow as a connected, collaborative ecosystem.
-            </p>
-        </section>
-
-        <!-- For Developers -->
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">For Platform Developers</h2>
-            <p class="mb-4">
-                Building a tech platform or service for the Cebu community? Integrate OneCebby to give your users
-                seamless access without the hassle of creating yet another account.
-            </p>
-            <p class="mb-4">
-                OneCebby's Logto-powered infrastructure provides enterprise-grade authentication with easy integration,
-                comprehensive documentation, and support for modern authentication standards.
-            </p>
-        </section>
-
-        <!-- CTA -->
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">Get Started</h2>
-            <p class="mb-4">
-                Join the unified Cebu tech ecosystem today and experience seamless access to community platforms and
-                services.
-            </p>
-            <div class="text-center">
-                <a
-                    href="https://auth.gocebby.com/demo-app"
-                    class="press-sm btn-primary-tactile inline-flex"
-                >
-                    Create Your OneCebby Account <span aria-hidden="true">→</span>
-                </a>
+        <section class="split">
+            <h2>Building something for Cebu tech?</h2>
+            <div>
+                <p>Your site can use OneCebby too, so people can sign in with the account they already have.</p>
+                <div class="actions">
+                    <a href="mailto:hello@getcebby.com?subject=Using%20OneCebby%20on%20our%20site" class="btn"
+                        >Ask us about it</a
+                    >
+                </div>
             </div>
         </section>
 
-        <!-- Footer note -->
-        <section class="pt-8 border-t border-gray-200 text-center">
-            <p class="text-sm text-gray-500">
-                OneCebby is powered by <a
-                    href="https://logto.io?utm_source=cebby&utm_medium=website&utm_campaign=about_onecebby_footer"
-                    target="_blank"
-                    class="text-purple-600 hover:underline">Logto</a
-                > and is an open initiative to unify Cebu's tech community platforms
-            </p>
+        <section class="split">
+            <h2>Get yours</h2>
+            <div>
+                <p>You'll pick how to sign in on the next page.</p>
+                <div class="actions">
+                    <a href="https://auth.gocebby.com/demo-app" class="btn btn-main">Create your OneCebby account</a>
+                </div>
+            </div>
         </section>
-        </article>
     </main>
 </Layout>
+
+<style>
+    .actions {
+        margin-top: 1.25rem;
+    }
+</style>

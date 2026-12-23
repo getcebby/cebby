@@ -1,0 +1,20 @@
+---
+/** The date of an event, beside its row. Styles: styles/ground.css */
+import { rowView } from '../lib/event-row';
+
+interface Props {
+    /** Leave out for an empty date that a script fills. */
+    start?: string | null;
+    vtName?: string;
+    class?: string;
+}
+
+const { start, vtName, class: className } = Astro.props;
+const date = start ? rowView({ start_time: start }).date : null;
+---
+
+<span class:list={['event-date', className]} data-part="date" data-vt-name={vtName}>
+    <span data-part="month">{date?.month}</span>
+    <b data-part="day">{date?.day}</b>
+    <span data-part="weekday">{date?.weekday}</span>
+</span>

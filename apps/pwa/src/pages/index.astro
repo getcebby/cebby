@@ -2,7 +2,7 @@
 import { Image } from 'astro:assets';
 import Layout from '../layouts/Layout.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
-import EventCard from '../components/EventCard.astro';
+import EventRow from '../components/EventRow.astro';
 import Footer from '../components/Footer.astro';
 import SEO from '../components/SEO.astro';
 import SkyScene from '../components/SkyScene.astro';
@@ -253,7 +253,23 @@ const faqPageJsonLd = {
                     </p>
                     <div class="stop-actions">
                         <a href="/events" class="press-sm sky-button">See the list</a>
-                        <a href="/calendar" class="press-sm sky-button sky-button-quiet">Add to your calendar</a>
+                        <a href="/calendar" class="press-sm sky-button sky-button-quiet">
+                            <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                                ></path>
+                            </svg>
+                            Add to your calendar
+                        </a>
                     </div>
                 </div>
             </section>
@@ -402,7 +418,23 @@ const faqPageJsonLd = {
                         land in your own calendar.
                     </p>
                     <div class="stop-actions">
-                        <a href="/calendar" class="press-sm sky-button">Subscribe to the calendar</a>
+                        <a href="/calendar" class="press-sm sky-button">
+                            <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                                ></path>
+                            </svg>
+                            Subscribe to the calendar
+                        </a>
                         <a href="/events" class="press-sm sky-button sky-button-quiet">See the list</a>
                     </div>
                 </div>
@@ -412,9 +444,11 @@ const faqPageJsonLd = {
                 stops.length === 0 && recent.length > 0 && (
                     <section class="sea-row">
                         <h2>Just wrapped</h2>
-                        <div class="grid gap-5 sm:grid-cols-2">
+                        <div class="event-columns on-sea">
                             {recent.map((event) => (
-                                <EventCard event={event} variant="recent" />
+                                <div>
+                                    <EventRow event={event} brief />
+                                </div>
                             ))}
                         </div>
                     </section>
@@ -441,7 +475,7 @@ const faqPageJsonLd = {
             </section>
         </div>
         {/* In here, not in the layout, so it sits in the sea and not under the sky. */}
-        <Footer />
+        <Footer sea={false} />
     </div>
 
     <BottomTabDock active="none" />
@@ -707,6 +741,7 @@ const faqPageJsonLd = {
     .sky-button {
         display: inline-flex;
         align-items: center;
+        gap: 0.5rem;
         min-height: 2.75rem;
         padding: 0 1.35rem;
         border-radius: 999px;
@@ -1023,30 +1058,19 @@ const faqPageJsonLd = {
         border-radius: 12px;
     }
 
-    /* The shared footer, without its card and in white. */
-    .sea :global(footer) {
+    .sea :global(.footer) {
         margin-top: clamp(4rem, 8vw, 7rem);
-        padding-bottom: 0;
     }
-    .sea :global(footer > div) {
+    .sea :global(.footer-inner) {
         max-width: 80rem;
         padding-inline: clamp(1.25rem, 6vw, 6rem);
     }
-    .sea :global(footer .card-tactile) {
-        padding: 0;
-        background: none;
-        box-shadow: none;
-    }
-    .sea :global(footer .bg-stone-50) {
-        background: none;
-    }
-    .sea :global(footer *) {
-        border-color: rgb(255 255 255 / 0.24);
-        color: #fff;
-    }
-    .sea :global(footer :is(a, button):hover) {
-        text-decoration: underline;
-        text-underline-offset: 4px;
+    /* The ground's rows, in the sea's colours. */
+    .on-sea {
+        --ink: #fff;
+        --ink-soft: rgb(255 255 255 / 0.76);
+        --line: rgb(255 255 255 / 0.2);
+        --violet: #e0c8ff;
     }
 </style>
 

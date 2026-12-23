@@ -83,6 +83,7 @@ export interface AccountsFromDB {
 export interface AccountTrustPeer {
     account_id: string | number;
     name: string;
+    primary_photo?: string | null;
     is_verified?: boolean | null;
     ingest_kind?: 'manual' | 'partnership' | 'public_api' | 'public_scrape' | string | null;
 }

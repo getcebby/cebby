@@ -88,8 +88,8 @@ const totalEvents = events.length;
 const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
 ---
 
-<div data-mapview-root class="card-tactile overflow-hidden">
-    <div data-mapview-container class="relative h-[60vh] min-h-[420px] w-full">
+<div data-mapview-root class="map-view">
+    <div data-mapview-container class="relative h-[60vh] min-h-[420px] w-full overflow-hidden rounded-[20px]">
         <div
             data-mapview-loading
             class="absolute inset-0 flex items-center justify-center bg-gray-50 text-sm text-gray-500"
@@ -101,23 +101,21 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
             class="absolute inset-0 hidden flex-col items-center justify-center gap-2 bg-gray-50 px-6 text-center text-sm text-gray-600"
         >
             <div class="font-semibold text-gray-900">Map couldn't load</div>
-            <div>Try again in a moment, or browse the list view.</div>
+            <div>The list below still has everything.</div>
         </div>
         <div data-mapview-canvas class="absolute inset-0"></div>
     </div>
 
-    {totalMapped < totalEvents && (
-        <div class="border-t border-gray-100 bg-amber-50/60 px-4 py-2.5 text-xs text-amber-900">
-            <span class="font-semibold">{totalEvents - totalMapped}</span> event{totalEvents - totalMapped === 1 ? '' : 's'} not on map yet — venue is uncategorized. They appear in the list view.
-        </div>
-    )}
+    {
+        totalMapped < totalEvents && (
+            <div class="map-view-note soft">
+                {totalEvents - totalMapped} event{totalEvents - totalMapped === 1 ? ' is' : 's are'} only in the list,
+                because we don't know the exact spot.
+            </div>
+        )
+    }
 
-    <script
-        is:inline
-        type="application/json"
-        data-mapview-data
-        set:html={jsonForScript({ groups, mapKey })}
-    />
+    <script is:inline type="application/json" data-mapview-data set:html={jsonForScript({ groups, mapKey })} />
 </div>
 
 <script>
@@ -168,9 +166,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
         const sub = document.createElement('div');
         sub.className = 'mb-2 text-xs text-gray-500';
         const eventCount = `${group.events.length} event${group.events.length === 1 ? '' : 's'}`;
-        sub.textContent = group.neighborhood
-            ? `${group.neighborhood} · ${eventCount}`
-            : eventCount;
+        sub.textContent = group.neighborhood ? `${group.neighborhood}, ${eventCount}` : eventCount;
         wrap.appendChild(sub);
 
         const list = document.createElement('ul');
@@ -182,7 +178,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
             a.className = 'block text-sm text-purple-700 hover:underline';
             const date = new Date(event.start_time);
             const dateLabel = date.toLocaleString('default', { month: 'short', day: 'numeric' });
-            a.textContent = `${dateLabel} · ${event.name}`;
+            a.textContent = `${dateLabel}, ${event.name}`;
             li.appendChild(a);
             list.appendChild(li);
         }
@@ -198,8 +194,9 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
         if (group.hasVenuePage) {
             const venueLink = document.createElement('a');
             venueLink.href = `/venues/${group.slug}`;
-            venueLink.className = 'mt-3 inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-900';
-            venueLink.textContent = `Venue page →`;
+            venueLink.className =
+                'mt-3 inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-900';
+            venueLink.textContent = 'Everything at this venue';
             wrap.appendChild(venueLink);
         }
 
@@ -376,3 +373,10 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
         });
     });
 </script>
+
+<style>
+    .map-view-note {
+        margin-top: 0.75rem;
+        font-size: 0.875rem;
+    }
+</style>
