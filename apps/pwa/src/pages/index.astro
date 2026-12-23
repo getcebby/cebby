@@ -3,6 +3,7 @@ import { Image } from 'astro:assets';
 import Layout from '../layouts/Layout.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
 import EventCard from '../components/EventCard.astro';
+import Footer from '../components/Footer.astro';
 import SEO from '../components/SEO.astro';
 import SkyScene from '../components/SkyScene.astro';
 import { supabase } from '../lib/supabase';
@@ -11,6 +12,7 @@ import { resolveVenue } from '../data/venues';
 import { getCanonicalSource, getOrganizers } from '../lib/event-attribution';
 import { getEventTrustSignal, getSourceDomain, getTrustPillClass } from '../lib/event-trust';
 import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
+import { journeyEvents } from '../lib/journey';
 import { getPartnerCards } from '../lib/partners';
 import { jsonForScript } from '../lib/safe-html';
 import { dayNumber, daylightNote, isParolSeason, waitLabel } from '../lib/sky';
@@ -35,8 +37,7 @@ try {
 const MAX_STOPS = 12;
 const now = Date.now();
 const happening = feed?.events.happening ?? [];
-const upcoming = feed?.allUpcomingEvents ?? [];
-const ahead = [...happening, ...upcoming];
+const ahead = feed ? journeyEvents(feed) : [];
 const recent = feed?.events.recent.slice(0, 2) ?? [];
 
 const longDate = new Intl.DateTimeFormat('en-US', {
@@ -162,7 +163,7 @@ const faqPageJsonLd = {
 };
 ---
 
-<Layout title="cebby — Cebu tech events you can verify" showFooter={true}>
+<Layout title="cebby — Cebu tech events you can verify">
     <Fragment slot="head">
         <SEO
             title="cebby — Cebu tech events you can verify"
@@ -308,7 +309,7 @@ const faqPageJsonLd = {
     </div>
 
     <div class="ground">
-        <div class="mx-auto max-w-3xl space-y-12 px-5 pb-32 pt-12 sm:pt-16">
+        <div class="mx-auto max-w-3xl space-y-12 px-5 pb-32 pt-12 sm:pb-0 sm:pt-16">
             <section class="ground-lead">
                 <h2>
                     {
@@ -435,6 +436,8 @@ const faqPageJsonLd = {
                 </div>
             </section>
         </div>
+        {/* In here, not in the layout, so it sits on the ground and not under the sky. */}
+        <div class="sm:pb-24"><Footer /></div>
     </div>
 
     <BottomTabDock active="none" />
@@ -443,12 +446,15 @@ const faqPageJsonLd = {
 <style>
     .journey {
         position: relative;
+        /* Keeps the sky's z-index inside the journey. */
+        isolation: isolate;
         color: #fff;
         /* The sky runs under the phone's status bar. */
         margin-top: calc(-1 * env(safe-area-inset-top));
     }
     .journey-sky {
         position: fixed;
+        z-index: -1;
         inset: 0;
         height: 100lvh;
     }
