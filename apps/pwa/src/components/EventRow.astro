@@ -1,0 +1,78 @@
+---
+/**
+ * One event in a list: its date, its name, when, where, and who says so.
+ * Without an event it renders empty, for scripts/event-rows.ts to fill.
+ * Styles: styles/ground.css
+ */
+import { Image } from 'astro:assets';
+import EventDate from './EventDate.astro';
+import { getCanonicalSource, getOrganizers } from '../lib/event-attribution';
+import { getEventTrustSignal, getSourceDomain } from '../lib/event-trust';
+import { rowView } from '../lib/event-row';
+import { liveParts } from '../lib/when';
+import type { EventFromDB } from '../types/database';
+
+interface Props {
+    event?: EventFromDB;
+    /** Leave out who hosts it and where it came from, for events that are over. */
+    brief?: boolean;
+    /** It is on right now. */
+    live?: boolean;
+    /** Load the cover first: this row is on the first screen. */
+    priority?: boolean;
+    heading?: 'h2' | 'h3';
+}
+
+const { event, brief = false, live = false, priority = false, heading: Heading = 'h3' } = Astro.props;
+const view = event && rowView(event);
+const when = live && event ? liveParts(event.start_time, event.end_time).filter(Boolean).join(' ') : view?.when;
+const vt = (slot: string) => view?.vt(slot);
+
+const organizers = event && !brief ? getOrganizers(event).map((o) => o.name) : [];
+const hosts =
+    organizers.length > 2
+        ? `${organizers.slice(0, 2).join(', ')} and ${organizers.length - 2} more`
+        : organizers.join(' and ');
+const canonical = event && getCanonicalSource(event);
+const source = canonical && (getSourceDomain(canonical) ?? canonical.display_name);
+const trust = event && !brief ? getEventTrustSignal(event) : null;
+---
+
+<a href={view?.href} class="event-row" data-part="link" data-astro-prefetch="tap">
+    <EventDate start={event?.start_time} vtName={vt('date')} />
+    {
+        view?.cover ? (
+            <span class="event-row-cover" data-vt-name={vt('cover')}>
+                <Image
+                    src={view.cover}
+                    alt=""
+                    width={960}
+                    height={540}
+                    loading={priority ? 'eager' : 'lazy'}
+                    fetchpriority={priority ? 'high' : undefined}
+                />
+            </span>
+        ) : (
+            !event && (
+                <span class="event-row-cover" data-part="cover">
+                    <img alt="" width="960" height="540" loading="lazy" />
+                </span>
+            )
+        )
+    }
+    <div class="event-row-body">
+        <Heading data-part="name" data-vt-name={vt('title')}>{view?.name}</Heading>
+        <p class:list={['event-row-when', live && 'is-live']} data-part="when" data-vt-name={vt('time')}>{when}</p>
+        <p class="event-row-where" data-part="where" data-vt-name={vt('location')}>{view?.where}</p>
+        {hosts && <p class="event-row-hosts">Hosted by {hosts}</p>}
+        {
+            trust && (
+                <p class="event-row-source" data-vt-name={vt('proof')}>
+                    {event?.is_featured && <strong>Featured</strong>}
+                    <span class:list={[trust.tone === 'amber' && 'is-warning']}>{trust.label}</span>
+                    {source && <span>from {source}</span>}
+                </p>
+            )
+        }
+    </div>
+</a>

@@ -1,12 +1,26 @@
 ---
 import AppHeader from '../components/AppHeader.astro';
+import BottomTabDock from '../components/BottomTabDock.astro';
+import CommunityLogo from '../components/CommunityLogo.astro';
+import EventDate from '../components/EventDate.astro';
 import Layout from '../layouts/Layout.astro';
 import { supabase } from '../lib/supabase';
 import SEO from '../components/SEO.astro';
 import { getPartnerCards } from '../lib/partners';
 
+import { getEventsFeed } from '../lib/events-feed';
+import { rowView } from '../lib/event-row';
 import { jsonForScript } from '../lib/safe-html';
-const { partners, totalTrackedEvents, error } = await getPartnerCards(supabase);
+import type { EventFromDB } from '../types/database';
+
+const [{ partners, error }, coming] = await Promise.all([
+    getPartnerCards(supabase),
+    // Extra: without it the page still lists every community.
+    getEventsFeed().then(
+        (feed) => [...feed.events.happening, ...feed.allUpcomingEvents],
+        () => [] as EventFromDB[],
+    ),
+]);
 
 if (error) console.error('Error fetching partners:', error);
 
@@ -39,6 +53,54 @@ const partnersJsonLd = {
         })),
     },
 };
+
+// Each community's next event, soonest first.
+const byStart = [...coming].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+const hostIds = (event: EventFromDB) => (event.organizers ?? []).map((o) => String(o.accounts?.account_id));
+const withNext = partners.map((partner) => {
+    const ids = partner.accounts.map((account) => String(account.account_id));
+    return { partner, next: byStart.find((event) => hostIds(event).some((id) => ids.includes(id))) };
+});
+const soon = withNext
+    .filter((item) => item.next)
+    .sort((a, b) => Date.parse(a.next!.start_time) - Date.parse(b.next!.start_time));
+const YEAR = 365 * 86_400_000;
+const isActive = (at: string | null) => !!at && Date.now() - Date.parse(at) < YEAR;
+const rest = withNext.filter((item) => !item.next).map((item) => item.partner);
+const groups = [
+    { title: 'Active this year', list: rest.filter((p) => isActive(p.last_event_at)) },
+    { title: 'Also on our list', list: rest.filter((p) => !isActive(p.last_event_at)) },
+].filter((group) => group.list.length > 0);
+
+const mail = (subject: string, lines: string[]) =>
+    `mailto:hello@getcebby.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+// The same questions for both: who you are, and where the events are posted.
+const aboutCommunity = [
+    'Hi Cebby team!',
+    '',
+    'Community name:',
+    'What you do (1–2 sentences):',
+    'Where your events are posted (Facebook page, Luma calendar, Eventbrite, Meetup, etc. — links welcome):',
+    'Roughly how often you run events:',
+    'Your name & role in the community:',
+    '',
+    'Anything else we should know:',
+    '',
+    'Thanks!',
+];
+const partnerHref = mail('Partner with Cebby', aboutCommunity);
+const suggestHref = mail('Suggest a community for Cebby', aboutCommunity);
+const removeHref = mail('Remove a community from Cebby', [
+    'Hi Cebby team,',
+    '',
+    'Please take this community off Cebby.',
+    '',
+    'Community name:',
+    'Link to the page Cebby lists (Facebook, Luma, Eventbrite, Meetup):',
+    'Your name & role in the community:',
+    '',
+    'Thanks!',
+]);
 ---
 
 <Layout title={title} showFooter={true}>
@@ -47,218 +109,225 @@ const partnersJsonLd = {
         <script is:inline type="application/ld+json" set:html={jsonForScript(partnersJsonLd)} />
     </Fragment>
 
-    <AppHeader showSearch={false} />
+    <AppHeader title="Communities" place="street" />
 
-    <main class="mx-auto max-w-3xl px-5 pb-20 pt-2">
-        {/* Header */}
-        <header class="mb-8">
-            <h1 class="text-2xl font-extrabold text-gray-900">Communities</h1>
-            <p class="mt-1 max-w-2xl text-sm text-gray-500">
-                Cebu tech communities and organizations whose events Cebby aggregates. These verified communities
-                auto-flow into the feed — their events power the directory.
-            </p>
-        </header>
-
-        {/* Stat strip */}
+    <main class="page">
         {
-            !error && (
-                <section class="mb-8 grid gap-3 sm:grid-cols-2">
-                    <div class="entrance-pop card-tactile p-5">
-                        <div class="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-500">Communities</div>
-                        <div class="text-3xl font-extrabold leading-none text-gray-900">{partnerCount}</div>
-                        <div class="mt-2 text-xs font-medium text-gray-500">Cebu tech communities</div>
+            error ? (
+                <div class="nothing">
+                    <h2>The list didn't load</h2>
+                    <p>Reload the page to try again.</p>
+                    <div class="actions">
+                        <a href="/partners" class="btn btn-main">
+                            Reload
+                        </a>
                     </div>
-                    <div class="entrance-pop card-tactile p-5" style="animation-delay: 80ms">
-                        <div class="mb-2 text-[10px] font-bold uppercase tracking-widest text-gray-500">
-                            Events tracked
-                        </div>
-                        <div class="text-3xl font-extrabold leading-none text-gray-900">{totalTrackedEvents}</div>
-                        <div class="mt-2 text-xs font-medium text-gray-500">across all sources, all-time</div>
-                    </div>
-                </section>
-            )
-        }
-
-        {/* Error state */}
-        {
-            error && (
-                <div class="card-tactile p-8 text-center">
-                    <div class="mb-2 text-base font-extrabold text-gray-900">Couldn't load communities</div>
-                    <p class="mb-5 text-sm text-gray-500">Try refreshing the page in a moment.</p>
-                    <button
-                        onclick="window.location.reload()"
-                        class="press-sm btn-primary-tactile"
-                    >
-                        Try again
-                    </button>
                 </div>
+            ) : (
+                <p class="intro">
+                    The people who run tech events in Cebu. Follow a community where it lives, or show up at the next
+                    thing it does.
+                </p>
             )
         }
 
-        {/* Partners grid */}
         {
-            partners.length > 0 && (
+            soon.length > 0 && (
                 <section>
-                    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
-                        {partners.map((partner, index) => {
-                            // Cascade after the stat cards land. 30ms per card
-                            // keeps the wave brisk; with ~16 partners the tail
-                            // ends ~700ms after start — under a second total.
-                            const delay = 200 + index * 30;
+                    <h2>Running something soon</h2>
+                    <ul class="soon">
+                        {soon.map(({ partner, next }) => {
+                            const view = rowView(next!);
                             return (
-                                <div
-                                    class="press lift-hover entrance-rise card-tactile group flex flex-col overflow-hidden"
-                                    style={`animation-delay: ${delay}ms`}
-                                >
-                                    {/* Logo — square, contain, soft padding */}
-                                    <div class="logo-tile flex aspect-square items-center justify-center p-5">
-                                        {partner.primary_photo ? (
-                                            <img
-                                                src={partner.primary_photo}
-                                                alt={partner.name}
-                                                width="240"
-                                                height="240"
-                                                loading="lazy"
-                                                decoding="async"
-                                                class="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105 motion-reduce:group-hover:scale-100"
-                                                onerror="this.onerror=null; this.style.display='none'; this.parentElement.querySelector('.logo-fallback')?.classList.remove('hidden');"
-                                            />
-                                        ) : null}
-                                        <div
-                                            class:list={[
-                                                'logo-fallback flex h-full w-full items-center justify-center rounded-2xl bg-purple-50 text-3xl font-extrabold text-purple-600',
-                                                partner.primary_photo && 'hidden',
-                                            ]}
-                                        >
-                                            {partner.name.charAt(0).toUpperCase()}
-                                        </div>
-                                    </div>
-
-                                    {/* Body */}
-                                    <div class="flex flex-1 flex-col gap-3 px-4 pb-4">
-                                        <h2 class="text-sm font-extrabold leading-tight text-gray-900 line-clamp-2">
-                                            {partner.name}
-                                        </h2>
-                                        <div class="mt-auto flex items-center justify-between gap-2">
-                                            <div class="flex flex-wrap items-center gap-1.5">
-                                                <span class="proof-chip proof-chip-stone">
-                                                    {partner.event_count} {partner.event_count === 1 ? 'event' : 'events'}
-                                                </span>
-                                                {partner.is_partner && (
-                                                    <span
-                                                        class="proof-chip proof-chip-violet"
-                                                        title="Signed Cebby partnership — events from this organization receive the strongest trust signal"
-                                                    >
-                                                        Cebby partner
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <a
-                                                href={partner.href}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                aria-label={`${partner.name} profile`}
-                                                class="press-sm flex h-8 w-8 items-center justify-center rounded-full bg-stone-50 text-gray-500 transition-transform duration-200 hover:scale-110 hover:text-purple-700 motion-reduce:hover:scale-100"
-                                            >
-                                                <svg width="14" height="14" viewBox="0 0 20 20" fill="currentColor">
-                                                    <path
-                                                        fill-rule="evenodd"
-                                                        d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
-                                                        clip-rule="evenodd"
-                                                    />
-                                                </svg>
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
+                                <li>
+                                    <a href={partner.href} target="_blank" rel="noopener noreferrer" class="soon-who">
+                                        <CommunityLogo name={partner.name} src={partner.primary_photo} />
+                                        <h3 class="leaves-cebby">{partner.name}</h3>
+                                        {partner.is_partner && (
+                                            <small title="Signed Cebby partnership">Cebby partner</small>
+                                        )}
+                                    </a>
+                                    <a href={view.href} class="soon-next" data-astro-prefetch="tap">
+                                        <EventDate start={next!.start_time} />
+                                        <span>
+                                            <strong>{view.name}</strong>
+                                            <span class="soft">{view.when}</span>
+                                        </span>
+                                    </a>
+                                </li>
                             );
                         })}
-                    </div>
+                    </ul>
                 </section>
             )
         }
 
-        {/* CTA — propose to join */}
-        <section class="mt-12">
-            <div class="card-tactile p-6 text-center">
-                <h2 class="mb-2 text-base font-extrabold text-gray-900">
-                    Run a Cebu tech community?
-                </h2>
-                <p class="mx-auto mb-5 max-w-md text-sm text-gray-500">
-                    Cebby auto-aggregates events from Luma, Eventbrite, Meetup, and Facebook. If your community runs
-                    events on those platforms, your events will appear here automatically — and your org can earn a
-                    spot on this verified list.
+        {
+            groups.map((group) => (
+                <section>
+                    <h2>{group.title}</h2>
+                    <ul class="names">
+                        {group.list.map((partner) => (
+                            <li>
+                                <a href={partner.href} target="_blank" rel="noopener noreferrer">
+                                    <CommunityLogo name={partner.name} src={partner.primary_photo} />
+                                    <span>
+                                        <h3 class="leaves-cebby">{partner.name}</h3>
+                                        {partner.is_partner && (
+                                            <small title="Signed Cebby partnership">Cebby partner</small>
+                                        )}
+                                    </span>
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ))
+        }
+
+        <section class="join">
+            <h2>Run a Cebu tech community?</h2>
+            <div>
+                <p>
+                    Cebby partners with communities so their events show up properly here. You keep posting on Luma,
+                    Eventbrite, Meetup or Facebook as you already do, and your events get the <strong
+                        class="partner-word">Cebby partner</strong
+                    > badge. <a href="/how-cebby-verifies-events#badges" class="text-link">What the badges mean</a>
+                </p>
+                <a href={partnerHref} class="btn btn-main">Partner with Cebby</a>
+                <p>
+                    Not ready for that? <a href={suggestHref} class="text-link">Tell us where you post</a> and we can still
+                    list your events.
                 </p>
                 {
-                    (() => {
-                        const subject = 'Suggest a community for Cebby';
-                        const body = [
-                            'Hi Cebby team!',
-                            '',
-                            'Community name:',
-                            'What you do (1–2 sentences):',
-                            'Where your events are posted (Facebook page, Luma calendar, Eventbrite, Meetup, etc. — links welcome):',
-                            'Roughly how often you run events:',
-                            'Your name & role in the community:',
-                            '',
-                            'Anything else we should know:',
-                            '',
-                            'Thanks!',
-                        ].join('\n');
-                        const href = `mailto:hello@getcebby.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-                        return (
-                            <a href={href} class="press-sm btn-primary-tactile inline-flex">
-                                Suggest your community →
-                            </a>
-                        );
-                    })()
-                }
-                {/* Removal requests: hide the card and stop the cron with
+                    /* Removal requests: hide the card and stop the cron with
                     UPDATE accounts SET is_verified = false, is_active = false
-                    WHERE account_id = '<id>';  (admin has no per-account toggles yet) */}
-                {
-                    (() => {
-                        const subject = 'Remove a community from Cebby';
-                        const body = [
-                            'Hi Cebby team,',
-                            '',
-                            'Please take this community off Cebby.',
-                            '',
-                            'Community name:',
-                            'Link to the page Cebby lists (Facebook, Luma, Eventbrite, Meetup):',
-                            'Your name & role in the community:',
-                            '',
-                            'Thanks!',
-                        ].join('\n');
-                        const href = `mailto:hello@getcebby.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-                        return (
-                            <p class="mx-auto mt-5 max-w-md text-xs text-gray-500">
-                                Run one of these communities and would rather not be listed?{' '}
-                                <a
-                                    href={href}
-                                    class="font-semibold text-gray-700 underline-offset-4 transition-colors hover:text-purple-700 hover:underline"
-                                >
-                                    Let us know
-                                </a>{' '}
-                                and we'll take it off the list and stop checking your pages for new events.
-                            </p>
-                        );
-                    })()
+                    WHERE account_id = '<id>';  (admin has no per-account toggles yet) */
                 }
+                <p class="soft">
+                    Run one of these communities and would rather not be listed?{' '}
+                    <a href={removeHref} class="text-link">Let us know</a>{' '}
+                    and we'll take it off the list and stop checking your pages for new events.
+                </p>
             </div>
         </section>
     </main>
+
+    <BottomTabDock active="none" />
 </Layout>
 
 <style>
-    .line-clamp-2 {
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+    .page {
+        display: grid;
+        gap: clamp(3rem, 7vw, 5rem);
     }
-    .logo-tile {
-        background: linear-gradient(180deg, #ffffff 0%, #fafaf9 100%);
-        border-bottom: 1px solid rgba(15, 15, 15, 0.04);
+    .page h2 {
+        margin-bottom: 1.25rem;
+    }
+    h3 {
+        font-weight: 700;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    small {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--violet);
+    }
+
+    .soon li {
+        display: grid;
+        gap: 1rem;
+        padding: 1.5rem 0;
+        border-top: 1px solid var(--line);
+    }
+    .soon li:last-child {
+        border-bottom: 1px solid var(--line);
+    }
+    .soon-who {
+        --logo: 4rem;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        column-gap: 1rem;
+        align-items: center;
+    }
+    .soon-who :global(.community-logo) {
+        grid-row: span 2;
+    }
+    .soon-who h3 {
+        font-family: var(--font-sky);
+        font-size: 1.1875rem;
+        letter-spacing: -0.01em;
+    }
+    .soon-who h3:last-child {
+        grid-row: span 2;
+    }
+    .soon-who small {
+        align-self: start;
+    }
+    .soon-next {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+    .soon-next strong,
+    .soon-next strong + span {
+        display: block;
+        line-height: 1.35;
+    }
+    .soon-next strong {
+        overflow-wrap: anywhere;
+    }
+    .names a:hover h3,
+    .soon-who:hover h3,
+    .soon-next:hover strong {
+        color: var(--violet);
+    }
+    @media (min-width: 800px) {
+        .soon li {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+            gap: 3rem;
+            align-items: center;
+        }
+    }
+
+    .names {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+        gap: 0 2.5rem;
+    }
+    .names li {
+        border-top: 1px solid var(--line);
+    }
+    .names a {
+        display: flex;
+        align-items: center;
+        gap: 0.875rem;
+        min-height: 4.5rem;
+        padding: 0.75rem 0;
+    }
+
+    .join {
+        display: grid;
+        gap: 1.25rem;
+    }
+    .join > div {
+        display: grid;
+        justify-items: start;
+        gap: 1.25rem;
+        max-width: 38rem;
+        line-height: 1.6;
+    }
+    .partner-word {
+        color: var(--violet);
+    }
+    .join .soft {
+        font-size: 0.9375rem;
+    }
+    @media (min-width: 900px) {
+        .join {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+            gap: 3rem;
+        }
     }
 </style>

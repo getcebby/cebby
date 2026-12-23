@@ -2,7 +2,8 @@
  * The homepage journey: scroll position becomes a moment in time.
  *
  * Each [data-moment] stop is a point in time. Between two stops the sky turns
- * from one to the other. The loop runs only until the sky has caught up with
+ * from one to the other, and so does what stands in front of it: the bridge at
+ * both ends, and each event's month in between (lib/months.ts). The loop runs only until the sky has caught up with
  * the scroll, then stops, so a page at rest does no work.
  */
 import { chase, foldHours } from '../lib/sky';
@@ -31,6 +32,40 @@ function start(root: HTMLElement) {
         month: 'short',
     });
     const HOUR = 3_600_000;
+
+    // What each stop stands in front of, and how much of each scene shows now.
+    const scenes = new Map<string, HTMLElement[]>();
+    scene.el.querySelectorAll<HTMLElement>('[data-scene]').forEach((el) => {
+        const key = el.dataset.scene!;
+        scenes.set(key, [...(scenes.get(key) ?? []), el]);
+    });
+    const water = scene.el.querySelector<HTMLElement>('.sky-water');
+    const places = stops.map((el) => el.dataset.in ?? 'bridge');
+    const weights = new Map([...scenes.keys()].map((key) => [key, key === 'bridge' ? 1 : 0]));
+
+    /** Moves each scene toward its share. True once they are all there. */
+    const settle = (from: string, to: string, share: number, step: number) => {
+        let settled = true;
+        let sea = 0;
+        for (const [key, els] of scenes) {
+            const goal = (key === from ? 1 - share : 0) + (key === to ? share : 0);
+            let weight = weights.get(key)!;
+            weight += (goal - weight) * step;
+            if (Math.abs(goal - weight) < 0.004) weight = goal;
+            else settled = false;
+            weights.set(key, weight);
+            if (els.some((el) => el.dataset.wet === 'true')) sea += weight;
+            // Two scenes overlap at full strength, so the sky never shows through both.
+            const shown = Math.min(1, weight * 2);
+            for (const el of els) {
+                el.hidden = shown === 0;
+                el.style.setProperty('--shown', shown.toFixed(3));
+            }
+        }
+        // On land there is no water behind the trees.
+        if (water) water.style.opacity = Math.min(1, sea * 2).toFixed(3);
+        return settled;
+    };
 
     let moments: number[] = [];
     let hours: number[] = [];
@@ -65,6 +100,9 @@ function start(root: HTMLElement) {
         const eased = still.matches ? Math.round(raw) : t * t * (3 - 2 * t);
         return {
             stop: raw < 0.5 ? i : next,
+            from: places[i],
+            to: places[next],
+            share: eased,
             hours: hours[i] + (hours[next] - hours[i]) * eased,
             moment: moments[i] + (moments[next] - moments[i]) * eased,
             drift: centers.length > 1 ? (i + raw) / (centers.length - 1) : 0,
@@ -88,7 +126,8 @@ function start(root: HTMLElement) {
             shown.moment += (to.moment - shown.moment) * (1 - Math.exp(-7 * seconds));
             if (Math.abs(to.moment - shown.moment) < 60_000 && shown.hours === to.hours) shown.moment = to.moment;
         }
-        const arrived = shown.hours === to.hours && shown.moment === to.moment;
+        const settled = settle(to.from, to.to, to.share, still.matches ? 1 : 1 - Math.exp(-7 * seconds));
+        const arrived = settled && shown.hours === to.hours && shown.moment === to.moment;
 
         if (!still.matches) scene.el.style.setProperty('--drift', to.drift.toFixed(3));
         scene.el.style.setProperty('--clear', to.clear.toFixed(3));

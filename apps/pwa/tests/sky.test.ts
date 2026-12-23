@@ -4,7 +4,7 @@ import {
     chase,
     foldHours,
     hourOfDay,
-    isParolSeason,
+    monthOf,
     moonPhase,
     sceneAt,
     skyColors,
@@ -109,11 +109,9 @@ describe('wording', () => {
         expect(waitLabel(at('2027-01-01T19:00:00'), at('2027-01-29T16:00:00'))).toBe('Four weeks later');
     });
 
-    it('hangs parols from September to early January', () => {
-        expect(isParolSeason(at('2026-09-01T00:30:00'))).toBe(true);
-        expect(isParolSeason(at('2027-01-05T12:00:00'))).toBe(true);
-        expect(isParolSeason(at('2027-01-20T12:00:00'))).toBe(false);
-        expect(isParolSeason(at('2026-06-01T12:00:00'))).toBe(false);
+    it('turns the month at midnight in Cebu, not in London', () => {
+        expect(monthOf(at('2026-12-31T23:59:00'))).toBe(12);
+        expect(monthOf(at('2027-01-01T00:01:00'))).toBe(1);
     });
 });
 

@@ -3,9 +3,23 @@ export const prerender = true;
 
 import Layout from '../layouts/Layout.astro';
 import AppHeader from '../components/AppHeader.astro';
+import Reading from '../components/Reading.astro';
 import SEO from '../components/SEO.astro';
 
 const metaDescription = 'Terms of Service for Cebby - your automated tech event discovery platform in Cebu.';
+
+const contents = [
+    { id: 'acceptance-of-terms', title: '1. Acceptance of Terms' },
+    { id: 'description-of-service', title: '2. Description of Service' },
+    { id: 'user-conduct', title: '3. User Conduct' },
+    { id: 'event-information', title: '4. Event Information' },
+    { id: 'intellectual-property', title: '5. Intellectual Property' },
+    { id: 'privacy', title: '6. Privacy' },
+    { id: 'disclaimers', title: '7. Disclaimers' },
+    { id: 'limitation-of-liability', title: '8. Limitation of Liability' },
+    { id: 'changes-to-terms', title: '9. Changes to Terms' },
+    { id: 'contact-information', title: '10. Contact Information' },
+];
 ---
 
 <Layout title="Terms of Service — cebby" showFooter={true}>
@@ -13,34 +27,32 @@ const metaDescription = 'Terms of Service for Cebby - your automated tech event 
         <SEO title="Terms of Service — cebby" description={metaDescription} noindex={true} />
     </Fragment>
 
-    <AppHeader showSearch={false} />
+    <AppHeader title="Terms of Service" place="plaza" />
 
-    <main class="mx-auto max-w-3xl px-5 pb-20 pt-2">
-        <article class="card-tactile p-8 sm:p-10">
-            <h1 class="mb-2 text-2xl font-extrabold text-gray-900">Terms of Service</h1>
-            <p class="mb-8 text-sm text-gray-500">Last updated: {new Date().toLocaleDateString()}</p>
-
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">1. Acceptance of Terms</h2>
-            <p class="mb-4">
+    <Reading contents={contents}>
+        {/* The day the wording last changed. Update it with the text. */}
+        <p class="soft">Last updated: August 12, 2025</p>
+        <section id="acceptance-of-terms">
+            <h2>1. Acceptance of Terms</h2>
+            <p>
                 By accessing and using Cebby ("the Service"), you accept and agree to be bound by the terms and
                 provision of this agreement.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">2. Description of Service</h2>
-            <p class="mb-4">
+        <section id="description-of-service">
+            <h2>2. Description of Service</h2>
+            <p>
                 Cebby is an automated event discovery platform that aggregates and displays tech-related events
                 happening in Cebu. The Service is provided "as is" and "as available" without any warranties of any
                 kind.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">3. User Conduct</h2>
-            <p class="mb-4">You agree not to:</p>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
+        <section id="user-conduct">
+            <h2>3. User Conduct</h2>
+            <p>You agree not to:</p>
+            <ul>
                 <li>
                     Use the Service for any unlawful purpose or in any way that interrupts, damages, or impairs the
                     Service
@@ -54,47 +66,45 @@ const metaDescription = 'Terms of Service for Cebby - your automated tech event 
             </ul>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">4. Event Information</h2>
-            <p class="mb-4">
+        <section id="event-information">
+            <h2>4. Event Information</h2>
+            <p>
                 Event information is automatically collected from various public sources. While we strive for accuracy,
                 we do not guarantee the completeness, reliability, or accuracy of any event information displayed on the
                 Service. Users should verify event details with the original source or event organizer.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">5. Intellectual Property</h2>
-            <p class="mb-4">
+        <section id="intellectual-property">
+            <h2>5. Intellectual Property</h2>
+            <p>
                 The Service and its original content (excluding content provided by users and partners), features, and
                 functionality are and will remain the exclusive property of Cebby and its licensors. The Service is
                 protected by copyright, trademark, and other laws.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">6. Privacy</h2>
-            <p class="mb-4">
-                Your use of the Service is also governed by our <a
-                    href="/privacy"
-                    class="text-purple-600 hover:underline">Privacy Policy</a
-                >. Please review our Privacy Policy, which also governs the Site and informs users of our data
-                collection practices.
+        <section id="privacy">
+            <h2>6. Privacy</h2>
+            <p>
+                Your use of the Service is also governed by our <a href="/privacy" class="text-link">Privacy Policy</a>.
+                Please review our Privacy Policy, which also governs the Site and informs users of our data collection
+                practices.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">7. Disclaimers</h2>
-            <p class="mb-4">
+        <section id="disclaimers">
+            <h2>7. Disclaimers</h2>
+            <p>
                 The information on the Service is provided with the understanding that Cebby is not herein engaged in
                 rendering professional advice or services. The Service is provided "AS IS" and we make no express or
                 implied warranties or representations with respect to the Service.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">8. Limitation of Liability</h2>
-            <p class="mb-4">
+        <section id="limitation-of-liability">
+            <h2>8. Limitation of Liability</h2>
+            <p>
                 In no event shall Cebby, its directors, employees, partners, agents, suppliers, or affiliates, be liable
                 for any indirect, incidental, special, consequential, or punitive damages, including without limitation,
                 loss of profits, data, use, goodwill, or other intangible losses, resulting from your use of the
@@ -102,21 +112,20 @@ const metaDescription = 'Terms of Service for Cebby - your automated tech event 
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">9. Changes to Terms</h2>
-            <p class="mb-4">
+        <section id="changes-to-terms">
+            <h2>9. Changes to Terms</h2>
+            <p>
                 We reserve the right, at our sole discretion, to modify or replace these Terms at any time. If a
                 revision is material, we will provide at least 30 days notice prior to any new terms taking effect.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">10. Contact Information</h2>
-            <p class="mb-4">
+        <section id="contact-information">
+            <h2>10. Contact Information</h2>
+            <p>
                 If you have any questions about these Terms, please contact us through our GitHub repository or
                 community channels.
             </p>
         </section>
-        </article>
-    </main>
+    </Reading>
 </Layout>

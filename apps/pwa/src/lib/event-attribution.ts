@@ -8,12 +8,7 @@
  * components, so the day we drop the legacy columns nothing breaks at the
  * UI layer.
  */
-import type {
-    AccountsFromDB,
-    EventFromDB,
-    EventOrganizerRow,
-    EventSourceLinkRow,
-} from '../types/database';
+import type { AccountsFromDB, EventFromDB, EventOrganizerRow, EventSourceLinkRow } from '../types/database';
 
 export interface AttributedOrganizer {
     account_id: string;
@@ -53,9 +48,19 @@ function isPartnerAccount(account: AccountsFromDB | null): boolean {
     if (account.ingest_kind === 'partnership') return true;
     if (account.organizations?.verified_at) return true;
 
-    return account.organizations?.accounts?.some((peer) =>
-        peer.ingest_kind === 'partnership'
-    ) ?? false;
+    return account.organizations?.accounts?.some((peer) => peer.ingest_kind === 'partnership') ?? false;
+}
+
+/** Luma's stock picture for a page without its own isn't a logo. */
+const isLogo = (url: string | null | undefined) => !!url && !url.includes('/avatars-default/');
+
+/** The account's logo, or that of the same community's account on another site. */
+function logoFor(account: AccountsFromDB): string | null {
+    const photos = [
+        account.primary_photo,
+        ...(account.organizations?.accounts ?? []).map((peer) => peer.primary_photo),
+    ];
+    return photos.find(isLogo) ?? null;
 }
 
 function labelForSource(source: string): string {
@@ -70,7 +75,7 @@ function organizerRowToAttributed(row: EventOrganizerRow): AttributedOrganizer |
     return {
         account_id: String(row.accounts.account_id ?? row.accounts.id ?? ''),
         name: row.accounts.name,
-        primary_photo: row.accounts.primary_photo ?? null,
+        primary_photo: logoFor(row.accounts),
         role: row.role,
         position: row.position,
         is_partner: isPartnerAccount(row.accounts),
@@ -81,7 +86,7 @@ function legacyAccountToAttributed(account: AccountsFromDB): AttributedOrganizer
     return {
         account_id: String(account.account_id ?? account.id ?? ''),
         name: account.name,
-        primary_photo: account.primary_photo ?? null,
+        primary_photo: logoFor(account),
         role: 'presenter',
         position: 0,
         is_partner: isPartnerAccount(account),
@@ -129,23 +134,25 @@ export function getSourceLinks(event: EventFromDB): AttributedSourceLink[] {
     if (event.source_links && event.source_links.length > 0) {
         const primaryId = event.primary_source_link_id;
         const seen = new Set<string>();
-        return event.source_links
-            .filter((link): link is EventSourceLinkRow => !!link?.source)
-            .map((link) => ({
-                source: link.source,
-                display_name: labelForSource(link.source),
-                url: link.url,
-                is_canonical: primaryId != null && link.id === primaryId,
-                ingest_kind: link.ingest_kind ?? null,
-                scraped_at: link.scraped_at ?? null,
-            }))
-            // Canonical first, then the rest in insertion order.
-            .sort((a, b) => Number(b.is_canonical) - Number(a.is_canonical))
-            .filter((link) => {
-                if (seen.has(link.source)) return false;
-                seen.add(link.source);
-                return true;
-            });
+        return (
+            event.source_links
+                .filter((link): link is EventSourceLinkRow => !!link?.source)
+                .map((link) => ({
+                    source: link.source,
+                    display_name: labelForSource(link.source),
+                    url: link.url,
+                    is_canonical: primaryId != null && link.id === primaryId,
+                    ingest_kind: link.ingest_kind ?? null,
+                    scraped_at: link.scraped_at ?? null,
+                }))
+                // Canonical first, then the rest in insertion order.
+                .sort((a, b) => Number(b.is_canonical) - Number(a.is_canonical))
+                .filter((link) => {
+                    if (seen.has(link.source)) return false;
+                    seen.add(link.source);
+                    return true;
+                })
+        );
     }
 
     // Legacy: synthesize one link from the event's flat source/ticket_url fields.

@@ -1,97 +1,76 @@
 ---
-import type { Event } from '@service/core/supabase/shared/types.ts';
+import type { EventFromDB } from '../types/database';
 import Layout from '../layouts/Layout.astro';
 import AppHeader from '../components/AppHeader.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
+import EventRow from '../components/EventRow.astro';
 import SEO from '../components/SEO.astro';
 import { supabase } from '../lib/supabase';
 import { dedupeEvents } from '../utils/events';
-import {
-    format,
-    startOfMonth,
-    endOfMonth,
-    eachDayOfInterval,
-    isToday as isDateToday,
-    addMonths,
-    subMonths,
-} from 'date-fns';
-import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+import { dateKey, dayStart, monthDays, monthFrom, monthKey } from '../lib/day-grid';
+import { dayNumber } from '../lib/sky';
+import { whenParts } from '../lib/when';
 
-type CalendarEvent = Pick<Event, 'id' | 'slug' | 'name' | 'start_time' | 'location' | 'status' | 'is_featured'>;
+// The month in Cebu, from ?date=2026-12-01 or today.
+const now = Date.now();
+const today = dayNumber(now);
+const { year, month } = monthFrom(Astro.url.searchParams.get('date'), now);
+const days = monthDays(year, month);
+const inMonth = days.filter((day) => day !== null);
+// Finish the last week, so its line runs the full width.
+while (days.length % 7) days.push(null);
+const isThisMonth = inMonth.includes(today);
+const monthName = new Date(Date.UTC(year, month - 1, 1)).toLocaleString('en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+});
 
-const EVENT_TIMEZONE = 'Asia/Manila';
+const COLUMNS = 'id, slug, name, start_time, end_time, location, cover_photo, status, is_featured';
+const [{ data: monthEvents, error }, { data: featured }] = await Promise.all([
+    supabase
+        .from('events')
+        .select(COLUMNS)
+        .neq('status', 'hidden')
+        .gte('start_time', new Date(dayStart(inMonth[0])).toISOString())
+        .lt('start_time', new Date(dayStart(inMonth.at(-1)! + 1)).toISOString())
+        .order('start_time', { ascending: true }),
+    supabase
+        .from('events')
+        .select(COLUMNS)
+        .eq('status', 'published')
+        .eq('is_featured', true)
+        .gte('start_time', new Date(now).toISOString())
+        .order('start_time', { ascending: true })
+        .limit(3),
+]);
 
-const urlParams = Astro.url.searchParams;
-const dateParam = urlParams.get('date');
-let selectedDate: Date;
-try {
-    selectedDate = dateParam ? new Date(dateParam) : new Date();
-    if (isNaN(selectedDate.getTime())) selectedDate = new Date();
-} catch {
-    selectedDate = new Date();
+if (error) {
+    // Never cache a month that only looks empty.
+    console.error('Calendar: events did not load', error);
+    Astro.response.status = 503;
 }
-
-const firstDayOfMonth = startOfMonth(selectedDate);
-const lastDayOfMonth = endOfMonth(selectedDate);
-const startDate = format(firstDayOfMonth, 'yyyy-MM-dd');
-const endDate = format(lastDayOfMonth, 'yyyy-MM-dd');
-const monthStartIso = fromZonedTime(`${startDate}T00:00:00`, EVENT_TIMEZONE).toISOString();
-const monthEndIso = fromZonedTime(`${endDate}T23:59:59.999`, EVENT_TIMEZONE).toISOString();
-const formatEventDateTime = (date: string, pattern: string) =>
-    formatInTimeZone(new Date(date), EVENT_TIMEZONE, pattern);
-
-const { data: events = [] } = await supabase
-    .from('events')
-    .select('id, slug, name, start_time, location, status, is_featured')
-    .neq('status', 'hidden')
-    .gte('start_time', monthStartIso)
-    .lte('start_time', monthEndIso)
-    .order('start_time', { ascending: true });
-
-// Fetch all upcoming featured events (beyond current month) for sticky spotlight
-const now = new Date();
-const { data: allFeaturedEvents = [] } = await supabase
-    .from('events')
-    .select('id, slug, name, start_time, location, status, is_featured')
-    .eq('status', 'published')
-    .eq('is_featured', true)
-    .gte('start_time', now.toISOString())
-    .order('start_time', { ascending: true })
-    .limit(3);
 
 // Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
 // Calendar-by-month is identical across users; per-user state is client-side only.
 Astro.response.headers.set(
     'Cache-Control',
-    'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+    error ? 'no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
 );
 
 // Same-day copies only: a series keeps one entry per date.
-const uniqueEvents: CalendarEvent[] = dedupeEvents(events ?? [], EVENT_TIMEZONE);
+const events = dedupeEvents(monthEvents ?? [], 'Asia/Manila') as unknown as EventFromDB[];
+const dayOf = (event: EventFromDB) => dayNumber(Date.parse(event.start_time));
+// This month's list starts with what is still ahead; what is over comes after it.
+const listed = isThisMonth
+    ? [events.filter((event) => dayOf(event) >= today), events.filter((event) => dayOf(event) < today)]
+    : [events, []];
+const onDay = (day: number) => events.filter((event) => dayOf(event) === day);
+// Featured events outside the month on screen; the ones in it are already in the grid.
+const elsewhere = ((featured ?? []) as unknown as EventFromDB[]).filter((event) => !inMonth.includes(dayOf(event)));
 
-const eventsByDate = uniqueEvents.reduce((acc: Record<string, CalendarEvent[]>, event) => {
-    if (event.start_time) {
-        const eventDate = formatEventDateTime(event.start_time, 'yyyy-MM-dd');
-        if (!acc[eventDate]) acc[eventDate] = [];
-        acc[eventDate].push(event);
-    }
-    return acc;
-}, {});
-
-function generateCalendarDays(month: number, year: number) {
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-    const days = eachDayOfInterval({ start: firstDay, end: lastDay });
-    const startPadding = firstDay.getDay();
-    return [...Array(startPadding).fill(null), ...days];
-}
-
-const calendarDays = generateCalendarDays(selectedDate.getMonth(), selectedDate.getFullYear());
-const monthName = format(selectedDate, 'MMMM yyyy');
-const prevMonth = format(subMonths(selectedDate, 1), 'yyyy-MM-dd');
-const nextMonth = format(addMonths(selectedDate, 1), 'yyyy-MM-dd');
-
-const metaDescription = 'Browse Cebu tech events in calendar format. Download the iCal feed to sync meetups, workshops, and conferences directly to your Google Calendar, Apple Calendar, or Outlook. Philippines tech community events updated hourly.';
+const metaDescription =
+    'Browse Cebu tech events in calendar format. Download the iCal feed to sync meetups, workshops, and conferences directly to your Google Calendar, Apple Calendar, or Outlook. Philippines tech community events updated hourly.';
 
 // Subscribe URLs (from SubscribeToCalendar.astro)
 const calendarURL = 'https://www.getcebby.com/api/calendar';
@@ -103,365 +82,224 @@ const subscribeUrls = {
     outlook: `https://outlook.live.com/calendar/0/addcalendar?url=${encodeURIComponent('webcal://' + stripProtocol(calendarURL))}`,
     download: calendarURL,
 };
-
-const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 ---
 
-<Layout title="Cebu Tech Events Calendar - cebby">
+<Layout title="Cebu Tech Events Calendar - cebby" showFooter={true}>
     <Fragment slot="head">
-        <SEO title="Cebu Tech Events Calendar - Subscribe & Never Miss an Event | cebby" description={metaDescription} image="/og.png" type="website" />
+        <SEO
+            title="Cebu Tech Events Calendar - Subscribe & Never Miss an Event | cebby"
+            description={metaDescription}
+            image="/og.png"
+            type="website"
+        />
     </Fragment>
 
-    <AppHeader showSearch={false} />
+    <AppHeader title={monthName} place="month" month={month}>
+        <nav class="month-nav" aria-label="Months">
+            {
+                !isThisMonth && (
+                    <a href="/calendar" class="press-sm month-today">
+                        Today
+                    </a>
+                )
+            }
+            <a href={`/calendar?date=${monthKey(year, month, -1)}`} class="press-sm" aria-label="Previous month">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                    <path
+                        d="M11 4l-5 5 5 5"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"></path>
+                </svg>
+            </a>
+            <a href={`/calendar?date=${monthKey(year, month, 1)}`} class="press-sm" aria-label="Next month">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                    <path
+                        d="M7 4l5 5-5 5"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"></path>
+                </svg>
+            </a>
+        </nav>
+    </AppHeader>
 
-    <main class="mx-auto max-w-2xl px-5 pb-32 pt-2">
-        {/* Subscribe nudge — the headline value of this page. Purple-tinted
-           surface so it visually wins over the calendar grid below. Copy
-           lifted from .impeccable.md's "Calendar subscribe nudge" anchor. */}
-        <section id="subscribe-card-host" class="mb-6">
-            <div class="vt-surface subscribe-card p-6">
-                <div class="mb-5 flex items-start gap-4">
-                    <div
-                        class="vt-icon date-chip subscribe-icon flex h-12 w-12 flex-shrink-0 items-center justify-center"
-                        style="padding: 0"
-                    >
-                        <svg width="22" height="22" viewBox="0 0 22 22" fill="none" class="text-purple-700">
-                            <path
-                                d="M3 8h16M5 4h12a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM7 2v4M15 2v4"
-                                stroke="currentColor"
-                                stroke-width="1.75"
-                                stroke-linecap="round"></path>
-                        </svg>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <h1 class="vt-headline text-lg font-extrabold text-gray-900 sm:text-xl">
-                            Never miss a Cebu tech event
-                        </h1>
-                        <p class="vt-subline mt-1 text-sm text-gray-600">
-                            Subscribe once — all events appear in your calendar. No app to open.
-                        </p>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    <a
-                        href={subscribeUrls.google}
-                        target="_blank"
-                        rel="noopener"
-                        class="press-sm chip-tactile chip-inactive subscribe-chip !inline-flex items-center justify-center gap-2 !text-sm transition-all duration-200 hover:-translate-y-0.5 hover:text-purple-700 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                        style="animation-delay: 80ms"
-                    >
-                        {/* Google "G" — 4-color brand mark, recognizable at 14px */}
-                        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                                fill="#4285F4"
-                                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                            ></path>
-                            <path
-                                fill="#34A853"
-                                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                            ></path>
-                            <path
-                                fill="#FBBC05"
-                                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                            ></path>
-                            <path
-                                fill="#EA4335"
-                                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                            ></path>
-                        </svg>
-                        Google
-                    </a>
-                    <a
-                        href={subscribeUrls.apple}
-                        class="press-sm chip-tactile chip-inactive subscribe-chip !inline-flex items-center justify-center gap-2 !text-sm transition-all duration-200 hover:-translate-y-0.5 hover:text-purple-700 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                        style="animation-delay: 140ms"
-                    >
-                        {/* Apple — uses currentColor so it picks up hover tint */}
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path
-                                d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.53 4.08zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"
-                            ></path>
-                        </svg>
-                        Apple
-                    </a>
-                    <a
-                        href={subscribeUrls.outlook}
-                        target="_blank"
-                        rel="noopener"
-                        class="press-sm chip-tactile chip-inactive subscribe-chip !inline-flex items-center justify-center gap-2 !text-sm transition-all duration-200 hover:-translate-y-0.5 hover:text-purple-700 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                        style="animation-delay: 200ms"
-                    >
-                        {/* Outlook — Microsoft brand blue */}
-                        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-                            <path fill="#0078D4" d="M14 4h7a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-7zM2 6.5l10-1.5v14L2 17.5z"
-                            ></path>
-                            <circle cx="7" cy="12" r="2.6" fill="#fff"></circle>
-                        </svg>
-                        Outlook
-                    </a>
-                    <a
-                        href={subscribeUrls.download}
-                        download="cebby.ics"
-                        class="press-sm chip-tactile chip-inactive subscribe-chip !inline-flex items-center justify-center gap-2 !text-sm transition-all duration-200 hover:-translate-y-0.5 hover:text-purple-700 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                        style="animation-delay: 260ms"
-                    >
-                        {/* Download — generic action, monochrome currentColor */}
-                        <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
-                        >
-                            <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"></path>
-                        </svg>
-                        Download
-                    </a>
-                </div>
-            </div>
-        </section>
-
-        {/* Sticky on mobile so users can flip months from anywhere in the
-            events list. Desktop has the grid keeping the nav visible naturally. */}
-        <section
-            class="cal-section-in sticky top-0 z-30 -mx-5 mb-4 bg-stone-50/85 px-5 py-3 backdrop-blur-md md:relative md:top-auto md:mx-0 md:bg-transparent md:px-0 md:py-0 md:backdrop-blur-none"
-            style="animation-delay: 200ms"
-        >
-            <div class="flex items-center justify-between">
-                <a
-                    href={`/calendar?date=${prevMonth}`}
-                    class="press-sm group shadow-soft-1 flex h-10 w-10 items-center justify-center rounded-full bg-white text-gray-700 transition-colors duration-200 hover:text-purple-700"
-                    aria-label="Previous month"
-                >
-                    <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 18 18"
-                        fill="none"
-                        class="transition-transform duration-200 group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-                    >
-                        <path
-                            d="M11 4l-5 5 5 5"
-                            stroke="currentColor"
-                            stroke-width="1.75"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"></path>
-                    </svg>
-                </a>
-                <h2 class="text-lg font-bold text-gray-900">{monthName}</h2>
-                <a
-                    href={`/calendar?date=${nextMonth}`}
-                    class="press-sm group shadow-soft-1 flex h-10 w-10 items-center justify-center rounded-full bg-white text-gray-700 transition-colors duration-200 hover:text-purple-700"
-                    aria-label="Next month"
-                >
-                    <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 18 18"
-                        fill="none"
-                        class="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-                    >
-                        <path
-                            d="M7 4l5 5-5 5"
-                            stroke="currentColor"
-                            stroke-width="1.75"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"></path>
-                    </svg>
-                </a>
-            </div>
-        </section>
-
-        {/* Sticky featured events — stays visible while scrolling month list */}
-        {
-            allFeaturedEvents.length > 0 && (
-                <section
-                    class="cal-section-in sticky top-[60px] z-20 -mx-5 mb-6 bg-stone-50/90 px-5 py-4 backdrop-blur-md md:top-0 md:relative md:mx-0 md:bg-transparent md:px-0 md:backdrop-blur-none"
-                    style="animation-delay: 240ms"
-                >
-                    <div class="rounded-2xl bg-gradient-to-br from-purple-50 to-purple-100/50 p-4 shadow-soft-1 ring-1 ring-purple-200/60">
-                        <div class="mb-3 flex items-center gap-2">
-                            <span class="relative flex h-2 w-2">
-                                <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-400 opacity-75" />
-                                <span class="relative inline-flex h-2 w-2 rounded-full bg-purple-600" />
-                            </span>
-                            <h3 class="text-sm font-extrabold text-purple-900">Featured upcoming</h3>
-                        </div>
-                        <div class="space-y-2">
-                            {allFeaturedEvents.map((event) => (
+    <main class="page">
+        <ol class="month">
+            {
+                ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((name) => (
+                    <li class="month-name" aria-hidden="true">
+                        {name}
+                    </li>
+                ))
+            }
+            {
+                days.map((day) => {
+                    if (day === null) return <li class="month-blank" />;
+                    const on = onDay(day);
+                    const number = Number(dateKey(day).slice(-2));
+                    return (
+                        <li class:list={['month-day', day < today && 'is-past', day === today && 'is-today']}>
+                            {on.length > 0 ? (
+                                // On a phone the day is a link to the list below. On a wider
+                                // screen the names fit, and each one is its own link.
+                                <a class="month-number" href={`#day-${dateKey(day)}`}>
+                                    {number}
+                                    <span class="sr-only">
+                                        , {on.length} {on.length === 1 ? 'event' : 'events'}
+                                    </span>
+                                </a>
+                            ) : (
+                                <span class="month-number" aria-current={day === today ? 'date' : undefined}>
+                                    {number}
+                                </span>
+                            )}
+                            {on.map((event) => (
                                 <a
                                     href={`/events/${event.slug || event.id}`}
-                                    class="press-sm flex items-center gap-3 rounded-xl bg-white/80 p-3 shadow-sm ring-1 ring-purple-100 transition-all hover:bg-white hover:shadow-md"
+                                    class="month-event"
                                     data-astro-prefetch="tap"
+                                    title={event.name}
                                 >
-                                    <div class="date-chip date-chip-purple flex-shrink-0 text-center">
-                                        <div class="text-sm font-extrabold leading-none text-purple-900">
-                                            {formatEventDateTime(event.start_time, 'd').padStart(2, '0')}
-                                        </div>
-                                        <div class="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-purple-700">
-                                            {formatEventDateTime(event.start_time, 'MMM')}
-                                        </div>
-                                    </div>
-                                    <div class="min-w-0 flex-1">
-                                        <div class="line-clamp-1 text-sm font-extrabold text-gray-900">
-                                            {event.name}
-                                        </div>
-                                        <div class="mt-0.5 line-clamp-1 text-xs text-gray-600">
-                                            <span>{formatEventDateTime(event.start_time, 'h:mm a')}</span>
-                                            {event.location && (
-                                                <>
-                                                    {' · '}
-                                                    <span>{event.location}</span>
-                                                </>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="flex-shrink-0 text-purple-600">
-                                        <path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                                    </svg>
+                                    <span>{whenParts(event.start_time)[1]}</span>
+                                    <strong>{event.name}</strong>
                                 </a>
                             ))}
-                        </div>
+                        </li>
+                    );
+                })
+            }
+        </ol>
+
+        {
+            events.length > 0 ? (
+                <div class="month-list">
+                    {listed.map(
+                        (group, part) =>
+                            group.length > 0 && (
+                                <>
+                                    {part === 1 && <h2>Earlier this month</h2>}
+                                    <ol class="event-list">
+                                        {group.map((event, i) => (
+                                            <li
+                                                id={
+                                                    i === 0 || dayOf(group[i - 1]) !== dayOf(event)
+                                                        ? `day-${dateKey(dayOf(event))}`
+                                                        : undefined
+                                                }
+                                            >
+                                                <EventRow event={event} brief />
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </>
+                            ),
+                    )}
+                </div>
+            ) : (
+                <div class="nothing">
+                    <h2>{error ? "The events didn't load" : `Nothing listed for ${monthName}`}</h2>
+                    <p>
+                        {error
+                            ? 'Reload the page to try again.'
+                            : inMonth.at(-1)! < today
+                              ? 'We have no events on record for this month.'
+                              : 'Most events are announced two or three weeks ahead. Subscribe below and they arrive in your calendar on their own.'}
+                    </p>
+                </div>
+            )
+        }
+
+        {
+            elsewhere.length > 0 && (
+                <section class="elsewhere">
+                    <h2>Featured, in another month</h2>
+                    <div class="event-columns">
+                        {elsewhere.map((event) => (
+                            <div>
+                                <EventRow event={event} brief />
+                            </div>
+                        ))}
                     </div>
                 </section>
             )
         }
 
-        {/* Hidden on mobile — the grid is effectively a date-anchor list
-            (tap day → jump), and ~360px of it isn't worth the small viewport. */}
-        <section class="cal-section-in mb-8 hidden md:block" style="animation-delay: 280ms">
-            <div class="card-tactile p-4">
-                <div class="mb-2 grid grid-cols-7 gap-1 text-center">
-                    {
-                        dayLabels.map((label) => (
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">{label}</div>
-                        ))
-                    }
-                </div>
-                <div class="grid grid-cols-7 gap-1">
-                    {
-                        calendarDays.map((day) => {
-                            if (!day) return <div />;
-                            const dateStr = format(day, 'yyyy-MM-dd');
-                            const dayEvents = eventsByDate[dateStr] || [];
-                            const isToday = isDateToday(day);
-                            const hasEvents = dayEvents.length > 0;
-                            return (
-                                <a
-                                    href={`#day-${dateStr}`}
-                                    class:list={[
-                                        'press-sm flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition-all duration-150 hover:bg-purple-50 hover:text-purple-700 motion-reduce:transition-none',
-                                        isToday && 'bg-purple-100 font-bold text-purple-900 hover:!bg-purple-200',
-                                        !isToday && hasEvents && 'font-bold text-gray-900',
-                                        !isToday && !hasEvents && 'text-gray-500',
-                                    ]}
-                                >
-                                    <span>{format(day, 'd')}</span>
-                                    {hasEvents && (
-                                        <span
-                                            class:list={[
-                                                'mt-0.5 h-1 w-1 rounded-full',
-                                                isToday ? 'bg-purple-700' : 'bg-purple-500',
-                                            ]}
-                                        />
-                                    )}
-                                </a>
-                            );
-                        })
-                    }
-                </div>
+        <section id="subscribe" class="subscribe">
+            <div>
+                <h2>Have new events show up in your own calendar</h2>
+                <p>Subscribe once. When we find an event, or its time changes, your calendar updates by itself.</p>
+            </div>
+            <div class="subscribe-with">
+                <a href={subscribeUrls.google} target="_blank" rel="noopener" class="btn">
+                    {/* Google "G" — 4-color brand mark, recognizable at 14px */}
+                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                            fill="#4285F4"
+                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                        ></path>
+                        <path
+                            fill="#34A853"
+                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                        ></path>
+                        <path
+                            fill="#FBBC05"
+                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                        ></path>
+                        <path
+                            fill="#EA4335"
+                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                        ></path>
+                    </svg>
+                    Google Calendar
+                </a>
+                <a href={subscribeUrls.apple} class="btn">
+                    {/* Apple — uses currentColor so it picks up hover tint */}
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path
+                            d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.53 4.08zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"
+                        ></path>
+                    </svg>
+                    Apple Calendar
+                </a>
+                <a href={subscribeUrls.outlook} target="_blank" rel="noopener" class="btn">
+                    {/* Outlook — Microsoft brand blue */}
+                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#0078D4" d="M14 4h7a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-7zM2 6.5l10-1.5v14L2 17.5z"
+                        ></path>
+                        <circle cx="7" cy="12" r="2.6" fill="#fff"></circle>
+                    </svg>
+                    Outlook
+                </a>
+                <a href={subscribeUrls.download} download="cebby.ics" class="btn">
+                    {/* Download — generic action, monochrome currentColor */}
+                    <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"></path>
+                    </svg>
+                    Download file
+                </a>
             </div>
         </section>
-
-        {/* Events grouped by date */}
-        {
-            Object.keys(eventsByDate).length > 0 ? (
-                <section class="space-y-6">
-                    <h2 class="cal-section-in text-xl font-bold text-gray-900" style="animation-delay: 400ms">
-                        Events this month
-                    </h2>
-                    {Object.entries(eventsByDate)
-                        .sort(([a], [b]) => a.localeCompare(b))
-                        .map(([dateStr, dayEvents], index) => {
-                            const dayDate = new Date(dateStr);
-                            return (
-                                <div
-                                    id={`day-${dateStr}`}
-                                    class="cal-section-in space-y-3"
-                                    style={`animation-delay: ${460 + index * 70}ms`}
-                                >
-                                    <h3 class="flex items-center gap-2 text-sm font-bold text-gray-700">
-                                        <span class="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-bold text-purple-700">
-                                            {format(dayDate, 'EEE, MMM d')}
-                                        </span>
-                                    </h3>
-                                    <div class="space-y-3">
-                                        {dayEvents.map((event) => (
-                                            <a
-                                                href={`/events/${event.slug || event.id}`}
-                                                class="press lift-hover card-tactile flex items-center gap-4 p-4"
-                                                data-astro-prefetch="viewport"
-                                            >
-                                                <div
-                                                    class="date-chip date-chip-purple flex-shrink-0 text-center"
-                                                    data-vt-name={`event-date-${event.id}`}
-                                                >
-                                                    <div class="text-base font-extrabold leading-none text-purple-900">
-                                                        {formatEventDateTime(event.start_time!, 'd').padStart(2, '0')}
-                                                    </div>
-                                                    <div class="mt-1 text-[9px] font-bold uppercase tracking-wider text-purple-700">
-                                                        {formatEventDateTime(event.start_time!, 'MMM')}
-                                                    </div>
-                                                </div>
-                                                <div class="min-w-0 flex-1">
-                                                    <div
-                                                        class="line-clamp-1 text-sm font-extrabold text-gray-900"
-                                                        data-vt-name={`event-title-${event.id}`}
-                                                    >
-                                                        {event.name}
-                                                    </div>
-                                                    <div class="mt-0.5 line-clamp-1 text-xs text-gray-500">
-                                                        <span data-vt-name={`event-time-${event.id}`}>
-                                                            {formatEventDateTime(event.start_time!, 'h:mm a')}
-                                                        </span>
-                                                        {event.location && (
-                                                            <>
-                                                                {' · '}
-                                                                <span data-vt-name={`event-location-${event.id}`}>
-                                                                    {event.location}
-                                                                </span>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </a>
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                </section>
-            ) : (
-                <section>
-                    <div class="card-tactile p-8 text-center">
-                        <div class="mb-2 text-base font-extrabold text-gray-900">No events this month</div>
-                        <p class="text-sm text-gray-500">
-                            Try a different month, or subscribe above so events appear automatically.
-                        </p>
-                    </div>
-                </section>
-            )
-        }
     </main>
 
     <BottomTabDock active="calendar" />
 
-    {/* Preserve scroll position across prev/next month navigation —
-        cross-doc VT resets scroll to 0 by default. */}
+    {
+        /* Preserve scroll position across prev/next month navigation —
+        cross-doc VT resets scroll to 0 by default. */
+    }
     <script is:inline>
         (() => {
             const KEY = 'cebbyCalScrollY';
@@ -494,13 +332,7 @@ const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     <!-- WebMCP calendar data: the month exactly as rendered above, so the
          browser's timezone can't shift it -->
-    <div
-        id="webmcp-calendar-data"
-        data-year={selectedDate.getFullYear()}
-        data-month={selectedDate.getMonth() + 1}
-        data-month-name={monthName}
-        hidden
-    ></div>
+    <div id="webmcp-calendar-data" data-year={year} data-month={month} data-month-name={monthName} hidden></div>
 
     <script>
         if ('modelContext' in document) {
@@ -544,102 +376,202 @@ const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 </Layout>
 
 <style>
-    .line-clamp-1 {
-        display: -webkit-box;
-        -webkit-line-clamp: 1;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+    .month-nav {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+    }
+    .month-nav a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 999px;
+        background: #fff;
+        color: #1c1b3a;
+        font-size: 0.9375rem;
+        font-weight: 700;
+    }
+    .month-nav a:hover {
+        background: #f3e8ff;
+    }
+    .month-nav a:focus-visible {
+        outline: 3px solid #ffd36e;
+        outline-offset: 4px;
+    }
+    /* On a phone the Calendar tab does the same, and the month needs the room. */
+    .month-nav .month-today {
+        display: none;
+        padding: 0 1.1rem;
     }
 
-    /* Subscribe card — purple-tinted soft-3D variant of card-tactile.
-       Used only here, where the subscribe action IS the page's job. */
-    .subscribe-card {
-        background: linear-gradient(180deg, #faf5ff 0%, #f3e8ff 100%);
-        border-radius: 24px;
+    @media (min-width: 640px) {
+        .month-nav .month-today {
+            display: inline-flex;
+        }
+    }
+
+    .month {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0.375rem 0.25rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .month-name {
+        padding-bottom: 0.25rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: var(--ink-soft);
+    }
+    .month-number {
+        display: grid;
+        place-items: center;
+        height: 2.75rem;
+        border-radius: 12px;
+        font-weight: 600;
+    }
+    a.month-number,
+    .month-event {
+        background: var(--day);
+        color: var(--ink);
+        font-weight: 800;
+    }
+    .is-past span.month-number {
+        color: rgb(77 86 120 / 0.6);
+    }
+    .is-today .month-number {
         box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.95),
-            inset 0 0 0 1px rgba(147, 51, 234, 0.12),
-            0 1px 2px rgba(147, 51, 234, 0.1),
-            0 8px 20px rgba(147, 51, 234, 0.1),
-            0 20px 40px rgba(147, 51, 234, 0.08);
+            0 0 0 2px var(--ground),
+            0 0 0 4px var(--violet);
+    }
+    .month-event {
+        display: none;
+    }
+    .month-list {
+        margin-top: 2rem;
+    }
+    .month-list h2 {
+        margin: 2.5rem 0 1rem;
+    }
+    .month-list li {
+        scroll-margin-top: 1.5rem;
+    }
+    .nothing {
+        padding-top: 2rem;
     }
 
-    /* Subscribe section entrance — runs once when /calendar loads.
-       User-triggered (the tap that brought them here), so it respects
-       principle #5 (tactility ON, ambient motion OFF). */
-    @keyframes icon-pop-in {
-        0% {
-            transform: scale(0.6) rotate(-8deg);
-            opacity: 0;
+    @media (min-width: 900px) {
+        .month {
+            gap: 0;
+            text-align: left;
         }
-        60% {
-            transform: scale(1.08) rotate(2deg);
-            opacity: 1;
+        .month-name {
+            padding: 0 0.625rem 0.5rem;
         }
-        100% {
-            transform: scale(1) rotate(0);
-            opacity: 1;
+        .month-day,
+        .month-blank {
+            min-height: 8rem;
+            padding: 0.625rem;
+            border-top: 1px solid var(--line);
         }
-    }
-    @keyframes chip-rise {
-        0% {
-            transform: translateY(8px);
-            opacity: 0;
+        .month-day {
+            display: grid;
+            align-content: start;
+            gap: 0.375rem;
         }
-        100% {
-            transform: translateY(0);
-            opacity: 1;
+        .month-number,
+        a.month-number {
+            place-items: center;
+            justify-self: start;
+            min-width: 1.75rem;
+            height: 1.75rem;
+            margin-left: -0.35rem;
+            background: none;
+            color: inherit;
+            font-weight: 600;
+            pointer-events: none;
         }
-    }
-    .subscribe-icon {
-        animation: icon-pop-in 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
-    }
-    .subscribe-chip {
-        animation: chip-rise 320ms cubic-bezier(0.2, 0, 0, 1) backwards;
+        .is-today .month-number {
+            background: var(--violet);
+            color: #fff;
+            font-weight: 800;
+            box-shadow: none;
+        }
+        .month-event {
+            display: block;
+            padding: 0.5rem 0.625rem;
+            border-radius: 10px;
+            font-size: 0.8125rem;
+            line-height: 1.25;
+            transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+        }
+        .month-event:hover {
+            transform: translateY(-2px);
+        }
+        .month-event span {
+            display: block;
+            font-weight: 600;
+        }
+        .month-event strong {
+            display: -webkit-box;
+            overflow: hidden;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 3;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+        /* The grid already names every event, so the list is for narrow screens. */
+        .month-list {
+            display: none;
+        }
     }
 
-    /* Day groups in "Events this month" cascade in after the subscribe card
-       settles. Same shape as the detail page's body section stagger. */
-    @keyframes cal-section-in {
-        0%   { transform: translateY(10px); opacity: 0; }
-        100% { transform: translateY(0); opacity: 1; }
+    .elsewhere,
+    .subscribe {
+        margin-top: clamp(3.5rem, 8vw, 6rem);
     }
-    .cal-section-in {
-        animation: cal-section-in 360ms cubic-bezier(0.2, 0, 0, 1) backwards;
+    .elsewhere h2 {
+        margin-bottom: 1.25rem;
     }
-
+    .subscribe {
+        display: grid;
+        gap: 1.75rem;
+        scroll-margin-top: 2rem;
+    }
+    .subscribe h2 {
+        max-width: 16em;
+    }
+    .subscribe p {
+        max-width: 32rem;
+        margin-top: 0.75rem;
+        font-size: 1.0625rem;
+        line-height: 1.55;
+        color: var(--ink-soft);
+    }
+    .subscribe-with {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.625rem;
+        align-content: start;
+    }
+    .subscribe-with .btn {
+        min-height: 3.25rem;
+        padding: 0 0.75rem;
+    }
+    @media (min-width: 900px) {
+        .subscribe {
+            grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+            gap: 4rem;
+            align-items: center;
+        }
+    }
     @media (prefers-reduced-motion: reduce) {
-        .subscribe-icon,
-        .subscribe-chip,
-        .cal-section-in {
-            animation: none;
+        .month-event,
+        .month-event:hover {
+            transition: none;
+            transform: none;
         }
     }
-
-    /* Subscribe-card morph: gated by viewport visibility — same as /events.
-       See events.astro for the rationale. Without the gate, scrolling past
-       the subscribe card on /calendar and clicking the Events tab would
-       fly the card down to /events' subscribe position (and vice versa). */
-    #subscribe-card-host[data-vt-active] .vt-surface  { view-transition-name: subscribe-card-surface;  }
-    #subscribe-card-host[data-vt-active] .vt-icon     { view-transition-name: subscribe-card-icon;     }
-    #subscribe-card-host[data-vt-active] .vt-headline { view-transition-name: subscribe-card-headline; }
-    #subscribe-card-host[data-vt-active] .vt-subline  { view-transition-name: subscribe-card-subline;  }
 </style>
-
-<script is:inline>
-    (() => {
-        const host = document.getElementById('subscribe-card-host');
-        if (!host) return;
-        const sync = () => {
-            const r = host.getBoundingClientRect();
-            const inView = r.top < window.innerHeight && r.bottom > 0;
-            host.toggleAttribute('data-vt-active', inView);
-        };
-        sync();
-        const obs = new IntersectionObserver((entries) => {
-            host.toggleAttribute('data-vt-active', !!entries[0]?.isIntersecting);
-        }, { threshold: 0.01 });
-        obs.observe(host);
-        window.addEventListener('pagehide', sync);
-    })();
-</script>

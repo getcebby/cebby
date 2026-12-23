@@ -1,0 +1,377 @@
+---
+/**
+ * What stands in front of the sky on each main page: a place in Cebu that fits
+ * what the page is for. SkyScene.astro draws the sky behind it and sets the
+ * colours, so every place has its own morning, noon, dusk and night. Paths are
+ * in lib/places.ts. Nothing here moves by itself.
+ */
+import { landmark, landmarks } from '../lib/landmarks';
+import { monthScene } from '../lib/months';
+import { places, type Place } from '../lib/places';
+import { skyline } from '../lib/skyline';
+
+interface Props {
+    place: Exclude<Place, 'bridge'>;
+    /** For 'month': which one, 1 to 12. */
+    month?: number;
+}
+
+const { place, month = 1 } = Astro.props;
+const isLandmark = (name: string): name is keyof typeof landmarks => name in landmarks;
+const scene = place === 'month' ? monthScene(month) : isLandmark(place) ? landmark(place) : undefined;
+const { itpark, lighthouse, cove, street } = places;
+const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 'translate(-3200)'];
+---
+
+<svg
+    class="place"
+    viewBox="0 0 1600 260"
+    preserveAspectRatio="xMidYMax meet"
+    data-place={place}
+    data-ground={scene?.ground}
+    style={`--glow:url('#glow-${place}-${month}')`}
+>
+    <defs>
+        <radialGradient id={`glow-${place}-${month}`}>
+            <stop offset="0" stop-color="#ffdf9e" stop-opacity="0.75"></stop>
+            <stop offset="0.35" stop-color="#ffcf7a" stop-opacity="0.24"></stop>
+            <stop offset="1" stop-color="#ffcf7a" stop-opacity="0"></stop>
+        </radialGradient>
+        <linearGradient id="place-beam" gradientUnits="userSpaceOnUse" x1="1150" y1="0" x2="180" y2="0">
+            <stop offset="0" stop-color="#fff3cf" stop-opacity="0.95"></stop>
+            <stop offset="0.3" stop-color="#ffeebd" stop-opacity="0.42"></stop>
+            <stop offset="1" stop-color="#ffeebd" stop-opacity="0"></stop>
+        </linearGradient>
+    </defs>
+
+    {
+        place === 'itpark' && (
+            <>
+                <g id="itpark-tile">
+                    <path d={skyline.city.towers} class="haze" transform="translate(0 -4)" />
+                    <path d={itpark.towers} class="mid" />
+                    <path d={itpark.edges} class="edge" />
+                    {itpark.windows.map((d, i) => (
+                        <path d={d} class={`lit lit-${i}`} />
+                    ))}
+                </g>
+                {tiles.map((t) => (
+                    <use href="#itpark-tile" transform={t} />
+                ))}
+                <path d="M-3200 261H4800V440H-3200z" class="floor" />
+                <g id="itpark-trees">
+                    <path d={itpark.trees} class="leaf" />
+                </g>
+                {tiles.map((t) => (
+                    <use href="#itpark-trees" transform={t} />
+                ))}
+                {itpark.lamps.map((lamp) => (
+                    <>
+                        <path d={lamp.d} class="near" />
+                        <circle cx={lamp.x} cy="208" r="46" class="glow" />
+                    </>
+                ))}
+                <ellipse cx="1060" cy="262" rx="420" ry="110" class="glow" />
+                {itpark.tents.map((tent) => (
+                    <path d={tent.d} class={`tent tent-${tent.tint}`} />
+                ))}
+                <path d={itpark.posts} class="near" />
+                <path d={itpark.bulbs} class="bulb" />
+                <path d={itpark.crowd} class="near" />
+            </>
+        )
+    }
+
+    {
+        scene?.layers.map((layer, i) => (
+            <>
+                <path
+                    id={layer.tile ? `${place}-${month}-${i}` : undefined}
+                    d={layer.d}
+                    class:list={[
+                        layer.as,
+                        layer.color && 'paint',
+                        layer.line && 'line',
+                        layer.lit !== undefined && `lit lit-${layer.lit}`,
+                    ]}
+                    transform={layer.at && `translate(${layer.at[0]} ${layer.at[1]}) scale(${layer.at[2]})`}
+                    style={{ '--paint': layer.color, 'stroke-width': layer.line, opacity: layer.opacity }}
+                />
+                {layer.tile && tiles.map((t) => <use href={`#${place}-${month}-${i}`} transform={t} />)}
+            </>
+        ))
+    }
+    {scene?.glows.map(([cx, cy, rx, ry]) => <ellipse cx={cx} cy={cy} rx={rx} ry={ry} class="glow" />)}
+
+    {
+        place === 'lighthouse' && (
+            <>
+                <path d={lighthouse.islands} class="far" />
+                <path d="M1150 98L-900 -120V420L1150 108z" fill="url(#place-beam)" class="beam" />
+                <path d={lighthouse.trees} class="leaf" />
+                <path d={lighthouse.house} class="wall" />
+                <path d={lighthouse.tower} class="wall" />
+                <path d={lighthouse.shade} class="wall-shade" />
+                <path d={lighthouse.gallery} class="near" />
+                <path d={lighthouse.glass} class="lamp" />
+                <path d={lighthouse.windows} class="lit lit-1" />
+                <path d={lighthouse.headland} class="near" />
+                <path d={lighthouse.rocks} class="near" />
+                <circle cx={lighthouse.lamp.x} cy={lighthouse.lamp.y} r="52" class="glow" />
+            </>
+        )
+    }
+
+    {
+        place === 'cove' && (
+            <>
+                <path d={cove.island} class="far" />
+                {cove.berths
+                    .map((berth, i) => ({ ...berth, i }))
+                    .sort((a, b) => a.y - b.y)
+                    .map(({ x, y, s, i }) => (
+                        <g class="boat" data-boat={i} transform={`translate(${x} ${y}) scale(${s})`}>
+                            <ellipse cx="2" cy="14" rx="62" ry="5" class="boat-shadow" />
+                            <path d={cove.boat.hull} class={`hull hull-${i % 4}`} />
+                            <path d={cove.boat.stripe} class={`stripe stripe-${i % 4}`} />
+                            <path d={cove.boat.rig} class="rig" />
+                            <path d={cove.boat.roof} class="near" />
+                            <circle cx="4" cy="-46" r="3" class="bulb" />
+                            <circle cx="4" cy="-46" r="26" class="glow" />
+                            <path d="M1 20h6v3h-6zM-1 26h10v2.4h-10zM2 32h4v2h-4z" class="lit lit-0" opacity="0.6" />
+                        </g>
+                    ))}
+                <path d={cove.pier} class="near" />
+                <circle cx="1151" cy="216" r="50" class="glow" />
+            </>
+        )
+    }
+
+    {
+        place === 'street' && (
+            <>
+                <path d={skyline.hills} class="far" />
+                {tiles.map((t) => (
+                    <path d={skyline.hills} class="far" transform={t} />
+                ))}
+                <path d={street.church} class="church" />
+                <path d={street.churchGlass} class="lit lit-0" />
+                <g id="street-tile">
+                    <path d={street.houses} class="house" />
+                    <path d={street.roofs} class="near" />
+                    <path d={street.windows.join('')} class="pane" />
+                    {street.windows.map((d, i) => (
+                        <path d={d} class={`lit lit-${i}`} />
+                    ))}
+                </g>
+                {tiles.map((t) => (
+                    <use href="#street-tile" transform={t} />
+                ))}
+                <path d="M-3200 261H4800V440H-3200z" class="floor" />
+                <path d={street.string} class="string" />
+                {street.flags.map((d, i) => (
+                    <path d={d} class={`flag flag-${i}`} />
+                ))}
+                <ellipse cx="1140" cy="262" rx="420" ry="110" class="glow" />
+                <path d={street.crowd} class="near" />
+            </>
+        )
+    }
+</svg>
+
+<style>
+    .place {
+        --painted: calc(var(--night) * 58%);
+        position: absolute;
+        left: calc(50% - var(--land-height) * 800 / 260);
+        bottom: 22%;
+        /* On land there is no sea in front, so the ground can start lower. */
+        width: calc(var(--land-height) * 1600 / 260);
+        height: var(--land-height);
+        overflow: visible;
+    }
+    [data-place='itpark'],
+    [data-place='street'],
+    [data-ground='street'] {
+        bottom: 13%;
+    }
+    [data-ground='hill'] {
+        bottom: 10%;
+    }
+    /* A phone shows less to the right, so bring the landmark in. */
+    @media (max-width: 640px) {
+        [data-ground] {
+            margin-left: calc(var(--land-height) * var(--place-shift, -0.44));
+        }
+    }
+    .far {
+        fill: var(--land-far);
+    }
+    .mid {
+        fill: var(--land-mid);
+    }
+    .haze {
+        fill: color-mix(in srgb, var(--land-mid) 48%, var(--sky-2));
+    }
+    .near {
+        fill: var(--land-near);
+    }
+    .floor {
+        fill: color-mix(in srgb, #cfd6f2 calc(44% - var(--night) * 35%), var(--land-mid));
+    }
+    .leaf {
+        fill: color-mix(in srgb, #0f5a4c calc((1 - var(--night)) * 70%), var(--land-near));
+    }
+    .edge {
+        fill: var(--land-far);
+        opacity: 0.5;
+    }
+    .block {
+        fill: #fff;
+        opacity: calc(0.34 - var(--night) * 0.32);
+    }
+    .house,
+    .church {
+        fill: var(--land-mid);
+    }
+    .church {
+        /* Lit up at night, as it is for fiesta. */
+        fill: color-mix(in srgb, #f5e6c4 calc(90% - var(--night) * 46%), var(--land-mid));
+    }
+    .pane {
+        fill: #fff;
+        opacity: calc(0.26 - var(--night) * 0.24);
+    }
+    .wall {
+        fill: color-mix(in srgb, var(--land-near) var(--painted), #f6f1e6);
+    }
+    .wall-shade {
+        fill: var(--land-near);
+        opacity: 0.24;
+    }
+
+    /* Lights: each set comes on over its own quarter of dusk. */
+    .lit,
+    .bulb,
+    .lamp {
+        fill: #ffd68a;
+    }
+    .lit-0 {
+        opacity: clamp(0, var(--night) * 4, 1);
+    }
+    .lit-1 {
+        opacity: clamp(0, var(--night) * 4 - 1, 1);
+    }
+    .lit-2 {
+        fill: #fff1cf;
+        opacity: clamp(0, var(--night) * 4 - 2, 1);
+    }
+    .lit-3 {
+        opacity: clamp(0, var(--night) * 4 - 3, 1);
+    }
+    .bulb,
+    .lamp {
+        fill: color-mix(in srgb, #ffe2a4 calc(30% + var(--night) * 70%), #fff);
+    }
+    .glow {
+        fill: var(--glow);
+        opacity: var(--night);
+    }
+    .beam {
+        opacity: calc(0.1 + var(--night) * 0.42);
+        transform-box: view-box;
+        transform-origin: 1150px 103px;
+    }
+
+    /* A layer with its own colour (lib/months.ts), a little darker at night. */
+    .paint {
+        --shade: color-mix(in srgb, var(--land-near) calc(var(--night) * 28%), var(--paint));
+        fill: var(--shade);
+    }
+    .line {
+        fill: none;
+        stroke: var(--shade);
+        stroke-linecap: round;
+    }
+    .line.string {
+        stroke: rgb(255 255 255 / 0.6);
+    }
+
+    .tent {
+        fill: color-mix(in srgb, var(--land-near) calc(var(--night) * 34%), var(--paint));
+    }
+    .tent-0 {
+        --paint: #ffd36e;
+    }
+    .tent-1 {
+        --paint: #f4f1ff;
+    }
+    .tent-2 {
+        --paint: #ef7d9d;
+    }
+
+    /* Saved shows one boat for each event (scripts in saved.astro). */
+    .boat:not([data-moored]) {
+        display: none;
+    }
+    .boat-shadow {
+        fill: var(--land-near);
+        opacity: 0.32;
+    }
+    .hull,
+    .stripe {
+        fill: color-mix(in srgb, var(--land-near) var(--painted), var(--paint));
+    }
+    .hull-0,
+    .hull-2 {
+        --paint: #ffffff;
+    }
+    .hull-1 {
+        --paint: #ffd36e;
+    }
+    .hull-3 {
+        --paint: #b9a5f2;
+    }
+    .stripe-0 {
+        --paint: #7e22ce;
+    }
+    .stripe-1 {
+        --paint: #1157a6;
+    }
+    .stripe-2 {
+        --paint: #ef7d9d;
+    }
+    .stripe-3 {
+        --paint: #ffffff;
+    }
+    .rig {
+        fill: none;
+        stroke: color-mix(in srgb, #f6f1e6 calc(70% - var(--night) * 46%), var(--land-near));
+        stroke-width: 2.2;
+        stroke-linecap: round;
+    }
+
+    .string {
+        fill: none;
+        stroke: rgb(255 255 255 / 0.6);
+        stroke-width: 1.4;
+    }
+    .flag {
+        fill: color-mix(in srgb, var(--land-near) calc(var(--night) * 26%), var(--paint));
+    }
+    .flag-0 {
+        --paint: #ffd36e;
+    }
+    .flag-1 {
+        --paint: #ef7d9d;
+    }
+    .flag-2 {
+        --paint: #ffffff;
+    }
+    .flag-3 {
+        --paint: #b388f5;
+    }
+    .flag-4 {
+        --paint: #6fd3e8;
+    }
+</style>

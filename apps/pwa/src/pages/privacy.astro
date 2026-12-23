@@ -3,9 +3,23 @@ export const prerender = true;
 
 import Layout from '../layouts/Layout.astro';
 import AppHeader from '../components/AppHeader.astro';
+import Reading from '../components/Reading.astro';
 import SEO from '../components/SEO.astro';
 
 const metaDescription = 'Privacy Policy for Cebby - Learn how we collect, use, and protect your information.';
+
+const contents = [
+    { id: 'introduction', title: '1. Introduction' },
+    { id: 'information-we-collect', title: '2. Information We Collect' },
+    { id: 'how-we-use-your-information', title: '3. How We Use Your Information' },
+    { id: 'data-storage-and-security', title: '4. Data Storage and Security' },
+    { id: 'cookies-and-local-storage', title: '5. Cookies and Local Storage' },
+    { id: 'third-party-services', title: '6. Third-Party Services' },
+    { id: 'children-s-privacy', title: "7. Children's Privacy" },
+    { id: 'your-rights', title: '8. Your Rights' },
+    { id: 'changes-to-this-privacy-policy', title: '9. Changes to This Privacy Policy' },
+    { id: 'contact-us', title: '10. Contact Us' },
+];
 ---
 
 <Layout title="Privacy Policy — cebby" showFooter={true}>
@@ -13,35 +27,33 @@ const metaDescription = 'Privacy Policy for Cebby - Learn how we collect, use, a
         <SEO title="Privacy Policy — cebby" description={metaDescription} noindex={true} />
     </Fragment>
 
-    <AppHeader showSearch={false} />
+    <AppHeader title="Privacy Policy" place="house" />
 
-    <main class="mx-auto max-w-3xl px-5 pb-20 pt-2">
-        <article class="card-tactile p-8 sm:p-10">
-            <h1 class="mb-2 text-2xl font-extrabold text-gray-900">Privacy Policy</h1>
-            <p class="mb-8 text-sm text-gray-500">Last updated: {new Date().toLocaleDateString()}</p>
-
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">1. Introduction</h2>
-            <p class="mb-4">
+    <Reading contents={contents}>
+        {/* The day the wording last changed. Update it with the text. */}
+        <p class="soft">Last updated: August 12, 2025</p>
+        <section id="introduction">
+            <h2>1. Introduction</h2>
+            <p>
                 Welcome to Cebby. We respect your privacy and are committed to protecting your personal data. This
                 privacy policy will inform you about how we look after your personal data when you visit our website and
                 tell you about your privacy rights and how the law protects you.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">2. Information We Collect</h2>
-            <p class="mb-4">We may collect and process the following types of information:</p>
+        <section id="information-we-collect">
+            <h2>2. Information We Collect</h2>
+            <p>We may collect and process the following types of information:</p>
 
-            <h3 class="text-xl font-semibold mb-2 mt-4">2.1 Information You Provide</h3>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
+            <h3>2.1 Information You Provide</h3>
+            <ul>
                 <li>Feedback and correspondence when you contact us</li>
                 <li>Event preferences when you save or interact with events</li>
                 <li>Calendar sync preferences</li>
             </ul>
 
-            <h3 class="text-xl font-semibold mb-2 mt-4">2.2 Information Collected Automatically</h3>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
+            <h3>2.2 Information Collected Automatically</h3>
+            <ul>
                 <li>Browser type and version</li>
                 <li>Time zone setting and location (general region, not precise location)</li>
                 <li>Operating system and platform</li>
@@ -49,10 +61,10 @@ const metaDescription = 'Privacy Policy for Cebby - Learn how we collect, use, a
             </ul>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">3. How We Use Your Information</h2>
-            <p class="mb-4">We use the information we collect to:</p>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
+        <section id="how-we-use-your-information">
+            <h2>3. How We Use Your Information</h2>
+            <p>We use the information we collect to:</p>
+            <ul>
                 <li>Provide and maintain our Service</li>
                 <li>Notify you about events you've shown interest in</li>
                 <li>Provide customer support</li>
@@ -62,52 +74,50 @@ const metaDescription = 'Privacy Policy for Cebby - Learn how we collect, use, a
             </ul>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">4. Data Storage and Security</h2>
-            <p class="mb-4">
+        <section id="data-storage-and-security">
+            <h2>4. Data Storage and Security</h2>
+            <p>
                 We implement appropriate technical and organizational measures to protect your personal information
                 against unauthorized or unlawful processing and against accidental loss, destruction, or damage.
                 However, no method of transmission over the Internet or electronic storage is 100% secure.
             </p>
-            <p class="mb-4">
+            <p>
                 Your saved events and preferences are stored locally in your browser using localStorage and are not
                 transmitted to our servers unless you explicitly choose to sync them.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">5. Cookies and Local Storage</h2>
-            <p class="mb-4">
-                We use browser localStorage to save your preferences and improve your experience. This includes:
-            </p>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
+        <section id="cookies-and-local-storage">
+            <h2>5. Cookies and Local Storage</h2>
+            <p>We use browser localStorage to save your preferences and improve your experience. This includes:</p>
+            <ul>
                 <li>Saved events</li>
                 <li>Display preferences</li>
                 <li>Notification settings</li>
             </ul>
-            <p class="mb-4">You can clear this data at any time through your browser settings.</p>
+            <p>You can clear this data at any time through your browser settings.</p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">6. Third-Party Services</h2>
-            <p class="mb-4">
+        <section id="third-party-services">
+            <h2>6. Third-Party Services</h2>
+            <p>
                 We may use third-party services that collect, monitor and analyze data to improve our Service. These
                 third-party service providers have their own privacy policies addressing how they use such information.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">7. Children's Privacy</h2>
-            <p class="mb-4">
+        <section id="children-s-privacy">
+            <h2>7. Children's Privacy</h2>
+            <p>
                 Our Service is not directed to anyone under the age of 13. We do not knowingly collect personally
                 identifiable information from anyone under the age of 13.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">8. Your Rights</h2>
-            <p class="mb-4">You have the right to:</p>
-            <ul class="list-disc pl-6 mb-4 space-y-2">
+        <section id="your-rights">
+            <h2>8. Your Rights</h2>
+            <p>You have the right to:</p>
+            <ul>
                 <li>Access the personal information we hold about you</li>
                 <li>Request correction of inaccurate information</li>
                 <li>Request deletion of your information</li>
@@ -118,21 +128,20 @@ const metaDescription = 'Privacy Policy for Cebby - Learn how we collect, use, a
             </ul>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">9. Changes to This Privacy Policy</h2>
-            <p class="mb-4">
+        <section id="changes-to-this-privacy-policy">
+            <h2>9. Changes to This Privacy Policy</h2>
+            <p>
                 We may update our Privacy Policy from time to time. We will notify you of any changes by posting the new
                 Privacy Policy on this page and updating the "Last updated" date.
             </p>
         </section>
 
-        <section class="mb-8">
-            <h2 class="text-2xl font-semibold mb-4">10. Contact Us</h2>
-            <p class="mb-4">
+        <section id="contact-us">
+            <h2>10. Contact Us</h2>
+            <p>
                 If you have any questions about this Privacy Policy, please contact us through our GitHub repository or
                 community channels.
             </p>
         </section>
-        </article>
-    </main>
+    </Reading>
 </Layout>

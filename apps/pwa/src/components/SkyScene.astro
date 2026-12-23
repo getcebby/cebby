@@ -8,15 +8,27 @@
  */
 import { moonPath, sceneAt } from '../lib/sky';
 import { sceneVars } from '../lib/sky-vars';
+import { monthScene } from '../lib/months';
+import type { Place } from '../lib/places';
 import { skyline } from '../lib/skyline';
+import SkyPlace from './SkyPlace.astro';
 
 interface Props {
     /** The moment to show. Leave out for "now", which the browser keeps current. */
     at?: string | Date;
+    /** What stands in front of the sky. The bridge is the homepage's, and the default. */
+    place?: Place;
+    /** For the 'month' place: which one, 1 to 12. */
+    month?: number;
+    /** The homepage only: months to have ready behind the bridge, hidden. sky-journey.ts shows them. */
+    months?: number[];
     class?: string;
 }
 
-const { at, class: className } = Astro.props;
+const { at, place = 'bridge', month = 1, months = [], class: className } = Astro.props;
+/** The bridge and these have water in front. The rest stand on land. */
+const wet =
+    ['bridge', 'lighthouse', 'cove'].includes(place) || (place === 'month' && monthScene(month).ground === 'sea');
 const moment = at ? new Date(at).getTime() : Date.now();
 const scene = sceneAt(moment);
 const { hills, city, bridge } = skyline;
@@ -40,37 +52,61 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         <path d={moonPath(scene.moon.phase, 26)} fill="#fdf6e3" data-moon></path>
     </svg>
 
-    <svg class="sky-land sky-hills" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-        <path id="sky-hills" d={hills} fill="var(--land-far)"></path>
-        {tiles.map((t) => <use href="#sky-hills" transform={t} />)}
-    </svg>
-    <svg class="sky-land sky-city" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-        <g id="sky-city">
-            <g id="sky-city-tile">
-                <path d={city.towers} fill="var(--land-mid)"></path>
-                {city.windows.map((d, i) => <path d={d} class={`sky-lit sky-lit-${i}`} />)}
-            </g>
-            {tiles.map((t) => <use href="#sky-city-tile" transform={t} />)}
-        </g>
-    </svg>
-    <svg class="sky-land sky-bridge" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-        <g id="sky-bridge">
-            <path d={bridge.cables} class="sky-cables"></path>
-            <path d={bridge.solid} fill="var(--land-near)"></path>
-            <path d={bridge.lamps} class="sky-lit sky-lit-0"></path>
-        </g>
-    </svg>
+    {
+        place === 'bridge' && (
+            <div class="sky-scene" data-scene="bridge" data-wet="true">
+                <svg class="sky-land sky-hills" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                    <path id="sky-hills" d={hills} fill="var(--land-far)" />
+                    {tiles.map((t) => (
+                        <use href="#sky-hills" transform={t} />
+                    ))}
+                </svg>
+                <svg class="sky-land sky-city" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                    <g id="sky-city">
+                        <g id="sky-city-tile">
+                            <path d={city.towers} fill="var(--land-mid)" />
+                            {city.windows.map((d, i) => (
+                                <path d={d} class={`sky-lit sky-lit-${i}`} />
+                            ))}
+                        </g>
+                        {tiles.map((t) => (
+                            <use href="#sky-city-tile" transform={t} />
+                        ))}
+                    </g>
+                </svg>
+                <svg class="sky-land sky-bridge" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                    <g id="sky-bridge">
+                        <path d={bridge.cables} class="sky-cables" />
+                        <path d={bridge.solid} fill="var(--land-near)" />
+                        <path d={bridge.lamps} class="sky-lit sky-lit-0" />
+                    </g>
+                </svg>
+            </div>
+        )
+    }
 
-    <div class="sky-water">
-        <div class="sky-ripple">
-            <svg class="sky-land sky-mirror" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
-                <use href="#sky-city"></use>
-                <use href="#sky-bridge"></use>
-            </svg>
-        </div>
+    <div class="sky-water" hidden={!wet}>
+        {
+            place === 'bridge' && (
+                <div class="sky-ripple" data-scene="bridge">
+                    <svg class="sky-land sky-mirror" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                        <use href="#sky-city" />
+                        <use href="#sky-bridge" />
+                    </svg>
+                </div>
+            )
+        }
         <div class="sky-glint sky-glint-sun"></div>
         <div class="sky-glint sky-glint-moon"></div>
     </div>
+    {place !== 'bridge' && <SkyPlace place={place} month={month} />}
+    {
+        months.map((m) => (
+            <div class="sky-scene" data-scene={m} data-wet={monthScene(m).ground === 'sea'} hidden>
+                <SkyPlace place="month" month={m} />
+            </div>
+        ))
+    }
 </div>
 
 <style>
@@ -138,6 +174,15 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         opacity: var(--moon-light);
         filter: drop-shadow(0 0 14px rgb(255 246 220 / 0.45));
     }
+    .sky-scene {
+        position: absolute;
+        inset: 0;
+        opacity: var(--shown, 1);
+    }
+    .sky-scene[hidden],
+    .sky-ripple[hidden] {
+        display: none;
+    }
     .sky-land {
         position: absolute;
         left: calc(50% - var(--land-height) * 800 / 260);
@@ -188,6 +233,9 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         overflow: hidden;
         background: linear-gradient(to bottom, var(--water-0), var(--water-1) 72%);
     }
+    .sky-water[hidden] {
+        display: none;
+    }
     .sky-mirror {
         bottom: auto;
         top: 0;
@@ -196,7 +244,7 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
     .sky-ripple {
         position: absolute;
         inset: 0;
-        opacity: 0.4;
+        opacity: calc(0.4 * var(--shown, 1));
         /* Ripples: thin gaps across the reflection. */
         -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5px);
         mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5px);

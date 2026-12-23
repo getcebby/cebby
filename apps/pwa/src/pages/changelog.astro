@@ -9,24 +9,21 @@ const metaDescription = 'Changelog for Cebby - Track all updates, improvements, 
 
 // Contributors - GitHub usernames mapped from git history
 const contributors = [
-    { 
-        name: 'Dorell James', 
+    {
+        name: 'Dorell James',
         github: 'dorelljames',
-        commits: 350,
-        role: 'Lead Developer'
+        role: 'Lead Developer',
     },
-    { 
-        name: 'Arnelle Balane', 
+    {
+        name: 'Arnelle Balane',
         github: 'arnellebalane',
-        commits: 42,
-        role: 'Core Contributor'
+        role: 'Core Contributor',
     },
-    { 
-        name: 'Christopher Castro', 
+    {
+        name: 'Christopher Castro',
         github: 'ChristopherCastro69',
-        commits: 2,
-        role: 'Contributor'
-    }
+        role: 'Contributor',
+    },
 ];
 
 const changelog = [
@@ -158,9 +155,9 @@ const changelog = [
                     'Created admin RSVP management interface',
                     'Added walk-in registration system for events',
                     'Integrated email service with automated confirmation emails',
-                ]
-            }
-        ]
+                ],
+            },
+        ],
     },
     {
         version: 'Latest Updates',
@@ -174,9 +171,9 @@ const changelog = [
                     'Added global footer component with consistent branding',
                     'Created changelog page to track project evolution',
                     'Added Cebby logo to all pages for brand consistency',
-                ]
-            }
-        ]
+                ],
+            },
+        ],
     },
     {
         version: 'Summer 2025',
@@ -190,9 +187,9 @@ const changelog = [
                     'Added expandable search input with better UX',
                     'Implemented location display in calendar view',
                     'Added Umami analytics for better insights',
-                ]
-            }
-        ]
+                ],
+            },
+        ],
     },
     {
         version: 'Spring 2025',
@@ -206,9 +203,9 @@ const changelog = [
                     'Implemented typewriter effect for hero section',
                     'Improved landing page design with better copy',
                     'Client-side optimizations for faster interactions',
-                ]
-            }
-        ]
+                ],
+            },
+        ],
     },
     {
         version: 'Q1 2025 Release',
@@ -224,7 +221,7 @@ const changelog = [
                     'Facebook event scraper improvements',
                     'Calendar subscription feature',
                     'Feedback form implementation',
-                ]
+                ],
             },
             {
                 category: 'Infrastructure',
@@ -232,9 +229,9 @@ const changelog = [
                     'PGMQ extension for message queuing',
                     'Supabase storage integration',
                     'Background task processing',
-                ]
-            }
-        ]
+                ],
+            },
+        ],
     },
     {
         version: 'PWA Launch',
@@ -251,7 +248,7 @@ const changelog = [
                     'Mobile-optimized calendar view',
                     'Explore and Saved pages',
                     'Desktop search functionality',
-                ]
+                ],
             },
             {
                 category: 'Calendar features',
@@ -261,9 +258,9 @@ const changelog = [
                     'Event filtering by date ranges',
                     '"Happening Now" section',
                     'Next week filter tab',
-                ]
-            }
-        ]
+                ],
+            },
+        ],
     },
     {
         version: 'Initial Launch',
@@ -280,7 +277,7 @@ const changelog = [
                     'Dark mode support',
                     'Partner pages for organizations',
                     'Responsive design',
-                ]
+                ],
             },
             {
                 category: 'Backend services',
@@ -290,193 +287,260 @@ const changelog = [
                     'Account authorization system',
                     'Supabase integration',
                     'Event categorization (upcoming, recent, past)',
-                ]
-            }
-        ]
-    }
+                ],
+            },
+        ],
+    },
 ];
 
 function getTypeColor(type: string) {
     switch (type) {
-        case 'current': return 'pill-tactile pill-emerald';
-        case 'wip': return 'pill-tactile pill-amber';
-        case 'major': return 'pill-tactile pill-blue';
-        case 'recent': return 'pill-tactile pill-stone';
-        case 'minor': return 'pill-tactile pill-stone';
-        case 'patch': return 'pill-tactile pill-stone';
-        case 'initial': return 'pill-tactile pill-stone';
-        default: return 'pill-tactile pill-stone';
+        case 'current':
+            return 'pill-tactile pill-emerald';
+        case 'wip':
+            return 'pill-tactile pill-amber';
+        case 'major':
+            return 'pill-tactile pill-blue';
+        case 'recent':
+            return 'pill-tactile pill-stone';
+        case 'minor':
+            return 'pill-tactile pill-stone';
+        case 'patch':
+            return 'pill-tactile pill-stone';
+        case 'initial':
+            return 'pill-tactile pill-stone';
+        default:
+            return 'pill-tactile pill-stone';
     }
 }
 
 function getCategoryIcon(category: string) {
-    switch(category.toLowerCase()) {
-        case 'recent updates': return '🔄';
-        case 'search & discovery': return '🔍';
-        case 'discovery experience': return '🔍';
-        case 'trust & verification': return '🛡️';
-        case 'admin operations': return '🧰';
-        case 'ai agents & developers': return '🤖';
-        case 'security & privacy': return '🔒';
-        case 'performance & ux': return '⚡';
-        case 'progressive web app': return '📱';
-        case 'calendar features': return '📅';
-        case 'core platform': return '🎯';
-        case 'backend services': return '⚙️';
-        case 'infrastructure': return '🏗️';
-        case 'ingestion & infrastructure': return '🏗️';
-        case 'features': return '✨';
-        case 'improvements': return '🚀';
-        case 'bug fixes': return '🐛';
-        case 'the reset': return '✨';
-        default: return '📝';
+    switch (category.toLowerCase()) {
+        case 'recent updates':
+            return '🔄';
+        case 'search & discovery':
+            return '🔍';
+        case 'discovery experience':
+            return '🔍';
+        case 'trust & verification':
+            return '🛡️';
+        case 'admin operations':
+            return '🧰';
+        case 'ai agents & developers':
+            return '🤖';
+        case 'security & privacy':
+            return '🔒';
+        case 'performance & ux':
+            return '⚡';
+        case 'progressive web app':
+            return '📱';
+        case 'calendar features':
+            return '📅';
+        case 'core platform':
+            return '🎯';
+        case 'backend services':
+            return '⚙️';
+        case 'infrastructure':
+            return '🏗️';
+        case 'ingestion & infrastructure':
+            return '🏗️';
+        case 'features':
+            return '✨';
+        case 'improvements':
+            return '🚀';
+        case 'bug fixes':
+            return '🐛';
+        case 'the reset':
+            return '✨';
+        default:
+            return '📝';
     }
 }
+
+const day = (date: string) =>
+    new Date(`${date}T12:00:00+08:00`).toLocaleDateString('en-US', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'Asia/Manila',
+    });
 ---
 
 <Layout title="Changelog — cebby" showFooter={true}>
     <Fragment slot="head">
-        <SEO
-            title="Changelog — cebby"
-            description={metaDescription}
-            noindex={true}
-        />
+        <SEO title="Changelog — cebby" description={metaDescription} noindex={true} />
     </Fragment>
 
-    <AppHeader showSearch={false} />
+    <AppHeader title="Changelog" place="colon" />
 
-    <main class="mx-auto max-w-3xl px-5 pb-20 pt-2">
-        <!-- Page header -->
-        <div class="mb-8">
-            <h1 class="text-2xl font-extrabold text-gray-900">Changelog</h1>
-            <p class="mt-1 text-sm text-gray-500">Track updates and improvements to Cebby.</p>
-        </div>
-
-        <!-- Contributors Section -->
-        <div class="card-tactile mb-8 p-6">
-            <h2 class="mb-4 text-center text-sm font-extrabold text-gray-900">Contributors</h2>
-            <div class="flex flex-wrap justify-center gap-4">
-                {contributors.map((contributor) => (
-                    <a 
-                        href={`https://github.com/${contributor.github}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="flex flex-col items-center group"
-                    >
-                        <div class="relative mb-2">
-                            <img
-                                src={`https://github.com/${contributor.github}.png`}
-                                alt={contributor.name}
-                                class="shadow-soft-1 h-16 w-16 rounded-full transition-transform duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100"
-                            />
-                            <div class="absolute -bottom-1 -right-1 bg-purple-600 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center font-semibold">
-                                {contributor.commits > 99 ? '99+' : contributor.commits}
-                            </div>
-                        </div>
-                        <div class="text-center">
-                            <div class="text-sm font-medium text-gray-900 group-hover:text-purple-600 transition-colors">
-                                {contributor.name}
-                            </div>
-                            <div class="text-xs text-gray-500">{contributor.role}</div>
-                        </div>
-                    </a>
-                ))}
-                <a 
-                    href="https://github.com/getcebby/cebby/graphs/contributors"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="flex flex-col items-center justify-center group"
-                >
-                    <div class="w-16 h-16 rounded-full border-2 border-dashed border-gray-300 group-hover:border-purple-500 transition-all duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100 flex items-center justify-center mb-2">
-                        <svg class="w-8 h-8 text-gray-400 group-hover:text-purple-500 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                        </svg>
-                    </div>
-                    <div class="text-center">
-                        <div class="text-sm font-medium text-gray-700 group-hover:text-purple-600 transition-colors">
-                            You?
-                        </div>
-                        <div class="text-xs text-gray-500">Join us!</div>
-                    </div>
-                </a>
-            </div>
-            <p class="text-center text-xs text-gray-500 mt-4">
-                {contributors.reduce((sum, c) => sum + c.commits, 0)}+ commits from our amazing contributors
-            </p>
-        </div>
-        
-        <!-- Timeline -->
-        <div class="relative">
-            <!-- Vertical line -->
-            <div class="absolute left-8 top-0 bottom-0 w-0.5 bg-gray-200"></div>
-            
-            {changelog.map((release, index) => (
-                <div class="relative mb-12 last:mb-0">
-                    <!-- Timeline dot -->
-                    <div class="absolute left-8 w-4 h-4 -translate-x-1/2">
-                        <div class="w-4 h-4 bg-white border-4 border-purple-600 rounded-full"></div>
-                        {index === 0 && (
-                            <div class="absolute inset-0 w-4 h-4 bg-purple-400 rounded-full animate-ping"></div>
-                        )}
-                    </div>
-                    
-                    <!-- Content -->
-                    <div class="ml-16">
-                        <!-- Version header -->
-                        <div class="flex flex-wrap items-center gap-3 mb-3">
-                            <h2 class="text-xl font-bold">{release.version}</h2>
-                            <span class={getTypeColor(release.type)}>
-                                {release.type.toUpperCase()}
-                            </span>
-                            <time class="text-sm text-gray-500">
-                                {new Date(release.date).toLocaleDateString('en-US', { 
-                                    year: 'numeric', 
-                                    month: 'long', 
-                                    day: 'numeric' 
-                                })}
-                            </time>
-                        </div>
-                        
-                        <!-- Changes -->
-                        <div class="card-tactile space-y-4 p-5">
-                            {release.changes.map((section, sectionIndex) => (
-                                <div class={sectionIndex > 0 ? 'pt-4 border-t border-gray-100' : ''}>
-                                    <h3 class="font-semibold mb-3 flex items-center gap-2">
-                                        <span>{getCategoryIcon(section.category)}</span>
-                                        {section.category}
-                                    </h3>
-                                    <ul class="space-y-2">
-                                        {section.items.map((item) => (
-                                            <li class="flex items-center text-gray-700">
-                                                <span class="text-purple-600 mr-2 mt-0.5">•</span>
-                                                <span class="text-sm">{item}</span>
-                                            </li>
+    <main class="page page-sections">
+        <div>
+            {
+                changelog.map((release, i) => (
+                    <details class="release" open={i === 0}>
+                        <summary>
+                            <time datetime={release.date}>{day(release.date)}</time>
+                            <h2>{release.version}</h2>
+                        </summary>
+                        <div class="release-body">
+                            {release.changes.map((change) => (
+                                <section>
+                                    <h3>{change.category}</h3>
+                                    <ul>
+                                        {change.items.map((item) => (
+                                            <li>{item}</li>
                                         ))}
                                     </ul>
-                                </div>
+                                </section>
                             ))}
                         </div>
-                    </div>
-                </div>
-            ))}
+                    </details>
+                ))
+            }
         </div>
-        
-        <!-- Simple Footer -->
-        <section class="mt-16 text-center">
-            <div class="card-tactile p-8">
-                <h2 class="mb-2 text-base font-extrabold text-gray-900">Want to contribute or report issues?</h2>
-                <p class="mb-5 text-sm text-gray-500">
-                    Cebby is open source — code, copy, and coffee welcome.
-                </p>
-                <a
-                    href="https://github.com/getcebby/cebby"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="press-sm btn-primary-tactile inline-flex"
+
+        <section class="split">
+            <h2>Who made it</h2>
+            <div>
+                <ul class="people">
+                    {
+                        contributors.map((person) => (
+                            <li>
+                                <a
+                                    href={`https://github.com/${person.github}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    <img
+                                        src={`https://github.com/${person.github}.png?size=160`}
+                                        alt=""
+                                        width="64"
+                                        height="64"
+                                        loading="lazy"
+                                        decoding="async"
+                                    />
+                                    <span>
+                                        <strong class="leaves-cebby">{person.name}</strong>
+                                        <span class="soft">{person.role}</span>
+                                    </span>
+                                </a>
+                            </li>
+                        ))
+                    }
+                </ul>
+                <p class="open-source">Cebby is open source. You can add your name here.</p>
+                <a href="https://github.com/getcebby/cebby" target="_blank" rel="noopener noreferrer" class="btn"
+                    >Open the GitHub repo</a
                 >
-                    Open the GitHub repo <span aria-hidden="true">→</span>
-                </a>
             </div>
         </section>
     </main>
 </Layout>
+
+<style>
+    .people {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.25rem 2.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .people li {
+        margin: 0;
+    }
+    .people a {
+        display: flex;
+        align-items: center;
+        gap: 0.875rem;
+    }
+    .people img {
+        width: 4rem;
+        height: 4rem;
+        border-radius: 50%;
+        background: var(--day);
+        object-fit: cover;
+    }
+    .people strong,
+    .people .soft {
+        display: block;
+    }
+    .people a:hover strong {
+        color: var(--violet);
+    }
+    .release {
+        border-top: 1px solid var(--line);
+    }
+    .release:last-child {
+        border-bottom: 1px solid var(--line);
+    }
+    summary {
+        display: grid;
+        gap: 0.35rem 3rem;
+        align-items: baseline;
+        padding: 1.5rem 0;
+        position: relative;
+        list-style: none;
+        cursor: pointer;
+    }
+    summary::-webkit-details-marker {
+        display: none;
+    }
+    summary::after {
+        content: '';
+        position: absolute;
+        right: 0.5rem;
+        top: 50%;
+        width: 0.625rem;
+        height: 0.625rem;
+        border: solid var(--ink-soft);
+        border-width: 0 2.5px 2.5px 0;
+        transform: translateY(-75%) rotate(45deg);
+    }
+    [open] > summary::after {
+        transform: translateY(-25%) rotate(225deg);
+    }
+    summary h2 {
+        padding-right: 2.5rem;
+    }
+    summary:hover h2 {
+        color: var(--violet);
+    }
+    time {
+        font-weight: 600;
+        color: var(--ink-soft);
+    }
+    .release-body {
+        display: grid;
+        gap: 2rem;
+        max-width: 44rem;
+        padding-bottom: 3rem;
+    }
+    h3 {
+        margin-bottom: 0.5rem;
+        font-size: 1.0625rem;
+        font-weight: 700;
+    }
+    ul {
+        padding-left: 1.25rem;
+        list-style: disc;
+        line-height: 1.6;
+    }
+    li + li {
+        margin-top: 0.4rem;
+    }
+    li::marker {
+        color: var(--ink-soft);
+    }
+    .open-source {
+        margin: 1.5rem 0 1rem;
+    }
+    @media (min-width: 900px) {
+        summary {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        }
+        .release-body {
+            margin-left: calc((100% - 3rem) / 3 + 3rem);
+        }
+    }
+</style>

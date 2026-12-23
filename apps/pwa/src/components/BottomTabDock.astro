@@ -11,7 +11,7 @@ const tabs = [
         id: 'events',
         label: 'Events',
         href: '/events',
-        icon: 'M3 9.5L11 3l8 6.5V19a1 1 0 01-1 1h-4v-6h-6v6H4a1 1 0 01-1-1V9.5z',
+        icon: 'M8 5h11M8 11h11M8 17h11M3.5 5h.01M3.5 11h.01M3.5 17h.01',
     },
     {
         id: 'calendar',
@@ -41,7 +41,7 @@ const tabs = [
                     <a
                         href={tab.href}
                         class:list={[
-                            'press-sm dock-tab relative overflow-hidden text-gray-500',
+                            'press-sm dock-tab relative overflow-hidden',
                             'flex flex-col items-center justify-center gap-1 rounded-[22px]',
                             !isActive && 'dock-tab-inactive',
                         ]}
@@ -59,7 +59,7 @@ const tabs = [
                                     fill="none"
                                 />
                             </svg>
-                            <span class="dock-tab-label text-[11px] font-semibold">{tab.label}</span>
+                            <span class="dock-tab-label text-xs font-semibold">{tab.label}</span>
                         </span>
                         {isActive && (
                             <span
@@ -76,7 +76,7 @@ const tabs = [
                                         fill="rgba(255,255,255,0.18)"
                                     />
                                 </svg>
-                                <span class="dock-tab-label text-[11px] font-bold">{tab.label}</span>
+                                <span class="dock-tab-label text-xs font-bold">{tab.label}</span>
                             </span>
                         )}
                     </a>
@@ -88,13 +88,11 @@ const tabs = [
 
 <style>
     .dock-surface {
-        background: linear-gradient(180deg, #ffffff 0%, #fafaf9 100%);
+        background: #fff;
+        color: #4d5678;
         box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 1),
-            inset 0 0 0 1px rgba(15, 15, 15, 0.04),
-            0 1px 2px rgba(15, 15, 15, 0.06),
-            0 8px 20px rgba(15, 15, 15, 0.1),
-            0 24px 48px rgba(15, 15, 15, 0.08);
+            0 0 0 1px rgb(18 24 61 / 0.08),
+            0 8px 24px rgb(18 24 61 / 0.16);
         /* Without a dedicated VT name, the root cross-fade leaves the dock
            ~75% opaque mid-transition and page text bleeds through. */
         view-transition-name: dock-surface;
@@ -104,6 +102,7 @@ const tabs = [
     /* Tab default (expanded) sizing — owned by CSS so it's transitionable */
     .dock-tab {
         width: 5rem; /* w-20 */
+        min-height: 2.75rem;
         padding: 0.625rem 0.75rem; /* py-2.5 px-3 */
         transition:
             width 280ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -134,13 +133,7 @@ const tabs = [
         opacity: 0;
     }
     .dock-tab-active {
-        background: linear-gradient(180deg, #c084fc 0%, #9333ea 100%);
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.4),
-            inset 0 -1px 0 rgba(0, 0, 0, 0.15),
-            0 1px 2px rgba(80, 20, 160, 0.25),
-            0 4px 12px rgba(147, 51, 234, 0.4);
-        animation: dock-pop-in 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        background: #7e22ce;
         view-transition-name: dock-active-pill;
     }
 
@@ -150,36 +143,6 @@ const tabs = [
        temporary blank slot. */
     .dock-tab-active {
         pointer-events: none;
-    }
-
-    /* Active pill enters with a tiny pop — runs once per page load.
-       User-triggered (the tap that brought them here), so it respects
-       principle #5 (tactility ON, ambient motion OFF). */
-    @keyframes dock-pop-in {
-        0% {
-            transform: scale(0.82);
-        }
-        55% {
-            transform: scale(1.08);
-        }
-        100% {
-            transform: scale(1);
-        }
-    }
-
-    /* Icon settles in alongside the pill — staggered slightly */
-    .dock-tab-active .dock-icon {
-        animation: dock-icon-in 420ms 60ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
-    }
-    @keyframes dock-icon-in {
-        0% {
-            transform: scale(0.6);
-            opacity: 0;
-        }
-        100% {
-            transform: scale(1);
-            opacity: 1;
-        }
     }
 
     /* Inactive tabs — lift + tint on desktop hover only */
@@ -202,8 +165,6 @@ const tabs = [
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .dock-tab-active,
-        .dock-tab-active .dock-icon,
         .dock-tab-inactive,
         .dock-tab-inactive:hover,
         .dock-tab-inactive .dock-icon,
@@ -211,7 +172,6 @@ const tabs = [
         .dock-surface,
         .dock-tab,
         .dock-tab-label {
-            animation: none;
             transition: none;
             transform: none;
         }
@@ -278,8 +238,6 @@ const tabs = [
                 document.querySelectorAll('main [style*="view-transition-name"]').forEach((el) => {
                     el.style.viewTransitionName = '';
                 });
-                // Subscribe card uses CSS-gated names — remove the attribute to disable them.
-                document.getElementById('subscribe-card-host')?.removeAttribute('data-vt-active');
             });
         });
     })();

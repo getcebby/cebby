@@ -8,3 +8,13 @@ export function journeyEvents(feed: Pick<EventsFeed, 'events' | 'allUpcomingEven
     const start = (event: EventFromDB) => new Date(event.start_time).getTime();
     return [...feed.events.happening, ...feed.allUpcomingEvents.toSorted((a, b) => start(a) - start(b))];
 }
+
+/**
+ * The Events page's order: by date, with the next featured event moved to the
+ * top, where the large poster is.
+ */
+export function agendaEvents(events: EventFromDB[]): EventFromDB[] {
+    const byDate = events.toSorted((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+    const lead = byDate.find((event) => event.is_featured && event.status === 'published');
+    return lead ? [lead, ...byDate.filter((event) => event !== lead)] : byDate;
+}

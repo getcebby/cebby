@@ -253,12 +253,8 @@ export function waitLabel(from: number, to: number): string {
     return `${COUNT[quiet] ?? quiet} quiet ${quiet === 1 ? 'day' : 'days'}`;
 }
 
-/** Christmas in the Philippines runs from September to the Three Kings in January. */
-export function isParolSeason(ms: number): boolean {
-    const d = new Date(ms + MANILA_OFFSET);
-    const month = d.getUTCMonth();
-    return month >= 8 || (month === 0 && d.getUTCDate() <= 9);
-}
+/** The month in Cebu, 1 to 12. */
+export const monthOf = (ms: number) => new Date(ms + MANILA_OFFSET).getUTCMonth() + 1;
 
 /** The first dusk after a moment: 40 minutes past sunset, when lamps are lit. */
 export function nextDusk(ms: number): number {

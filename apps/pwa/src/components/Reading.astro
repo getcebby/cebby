@@ -1,0 +1,94 @@
+---
+/** A long text page: the contents stay beside the text on wide screens. */
+interface Props {
+    contents: { id: string; title: string }[];
+}
+
+const { contents } = Astro.props;
+---
+
+<main class="page reading">
+    <nav aria-label="On this page">
+        <ul>
+            {
+                contents.map(({ id, title }) => (
+                    <li>
+                        <a href={`#${id}`}>{title}</a>
+                    </li>
+                ))
+            }
+        </ul>
+    </nav>
+    <article>
+        <slot />
+    </article>
+</main>
+
+<style>
+    .reading nav {
+        display: none;
+    }
+    .reading article {
+        max-width: 42rem;
+    }
+    @media (min-width: 960px) {
+        .reading {
+            display: grid;
+            grid-template-columns: 16rem minmax(0, 42rem);
+            gap: clamp(3rem, 8vw, 7rem);
+            align-items: start;
+        }
+        .reading nav {
+            display: block;
+            position: sticky;
+            top: 2rem;
+        }
+    }
+    .reading nav a {
+        display: block;
+        padding: 0.45rem 0;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--ink-soft);
+    }
+    .reading nav a:hover {
+        color: var(--violet);
+    }
+    article :global(section) {
+        margin-top: clamp(2.5rem, 5vw, 3.5rem);
+        scroll-margin-top: 2rem;
+    }
+    article :global(h2) {
+        margin-bottom: 0.875rem;
+    }
+    .page article :global(h2) {
+        font-size: clamp(1.375rem, 2.2vw, 1.75rem);
+    }
+    article :global(h3) {
+        margin: 1.5rem 0 0.5rem;
+        font-size: 1.0625rem;
+        font-weight: 700;
+    }
+    article :global(:is(p, li)) {
+        font-size: 1.0625rem;
+        line-height: 1.65;
+    }
+    article :global(p + :is(p, ul)),
+    article :global(ul + p) {
+        margin-top: 1rem;
+    }
+    article :global(ul) {
+        padding-left: 1.25rem;
+        list-style: disc;
+    }
+    article :global(li) {
+        padding-left: 0.25rem;
+    }
+    article :global(li + li) {
+        margin-top: 0.5rem;
+    }
+    article :global(li::marker) {
+        color: var(--ink-soft);
+    }
+</style>

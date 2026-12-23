@@ -10,26 +10,10 @@
     class="fixed bottom-[120px] right-4 z-40 w-full max-w-sm transform px-4 transition-all duration-300 ease-out sm:bottom-6 sm:right-6 sm:px-0"
 >
     <div class="card-tactile p-5">
-        <div class="flex items-start gap-3">
-            <div
-                class="date-chip date-chip-purple flex h-10 w-10 flex-shrink-0 items-center justify-center"
-                style="padding: 0"
-            >
-                <svg class="h-5 w-5 text-purple-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="1.75"
-                        d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                </svg>
-            </div>
-            <div class="min-w-0 flex-1 pt-1.5">
-                <p id="toast-message" class="text-sm font-semibold text-gray-700"></p>
-            </div>
-        </div>
+        <p id="toast-message" class="font-semibold"></p>
         <div class="mt-4 flex justify-end gap-2">
-            <button id="pwa-refresh" class="press-sm btn-primary-tactile">Reload</button>
-            <button id="pwa-close" class="press-sm chip-tactile chip-inactive !text-[13px]">Close</button>
+            <button id="pwa-refresh" class="press-sm btn btn-main">Reload</button>
+            <button id="pwa-close" class="press-sm btn">Close</button>
         </div>
     </div>
 </div>

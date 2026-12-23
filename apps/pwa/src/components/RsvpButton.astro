@@ -1,6 +1,7 @@
 ---
 import type { EventFromDB } from '../types/database';
 import { getCanonicalSource } from '../lib/event-attribution';
+import { getSourceDomain } from '../lib/event-trust';
 import { addUtmParameters, type EventState } from '../utils/utm';
 
 interface Props {
@@ -13,7 +14,8 @@ const { event } = Astro.props;
 // legacy events.source / events.ticket_url / events.source_id fields. Fall
 // back gracefully if the event lacks linked sources entirely (rare).
 const canonical = getCanonicalSource(event);
-const sourceName = canonical?.display_name ?? 'Source';
+const sourceName =
+    (canonical?.display_name === 'Website' ? getSourceDomain(canonical) : canonical?.display_name) ?? 'the source';
 const baseRsvpUrl = canonical?.url ?? '#';
 
 function isHappeningNow(start: Date, end?: Date): boolean {
@@ -33,79 +35,14 @@ const rsvpUrl = addUtmParameters(baseRsvpUrl, { medium: 'rsvp_button', eventStat
 
 {
     isNow ? (
-        <a
-            href={rsvpUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="press-sm btn-live-tactile"
-        >
-            <span class="relative flex h-2 w-2">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
-                <span class="relative inline-flex rounded-full h-2 w-2 bg-white" />
-            </span>
-            Live now
+        <a href={rsvpUrl} target="_blank" rel="noopener noreferrer" class="btn btn-main">
+            On now, open on {sourceName}
         </a>
     ) : hasEnded ? (
-        <span class="btn-ended-tactile">Event has ended</span>
+        <p>This event is over.</p>
     ) : (
-        <a href={rsvpUrl} target="_blank" rel="noopener noreferrer" class="press-sm btn-primary-tactile">
+        <a href={rsvpUrl} target="_blank" rel="noopener noreferrer" class="btn btn-main">
             RSVP on {sourceName}
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M15 3h6v6" />
-                <path d="M10 14 21 3" />
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-            </svg>
         </a>
     )
 }
-
-<style>
-    .btn-live-tactile {
-        background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
-        color: white;
-        font-weight: 700;
-        padding: 0.55rem 1.1rem;
-        border-radius: 999px;
-        font-size: 13px;
-        letter-spacing: 0.01em;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.4),
-            inset 0 -2px 0 rgba(0, 0, 0, 0.15),
-            0 1px 2px rgba(120, 20, 20, 0.25),
-            0 4px 10px rgba(220, 38, 38, 0.4),
-            0 10px 20px rgba(220, 38, 38, 0.2);
-    }
-    @media (hover: hover) and (pointer: fine) {
-        .btn-live-tactile {
-            transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
-        }
-        .btn-live-tactile:hover {
-            transform: translateY(-1px);
-        }
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .btn-live-tactile,
-        .btn-live-tactile:hover {
-            transition: none;
-            transform: none;
-        }
-    }
-    .btn-ended-tactile {
-        background: linear-gradient(180deg, #f5f5f4 0%, #e7e5e4 100%);
-        color: #78716c;
-        font-weight: 700;
-        padding: 0.55rem 1.1rem;
-        border-radius: 999px;
-        font-size: 13px;
-        letter-spacing: 0.01em;
-        display: inline-flex;
-        align-items: center;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.7),
-            inset 0 -1px 0 rgba(0, 0, 0, 0.04),
-            0 1px 2px rgba(15, 15, 15, 0.05);
-    }
-</style>

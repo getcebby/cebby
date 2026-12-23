@@ -48,23 +48,21 @@ const description = 'Whether cebby can still find and import events from Faceboo
     <Fragment slot="head">
         <SEO title="Status — cebby" description={description} noindex={true} />
     </Fragment>
-    <AppHeader showSearch={false} />
-    <main class="mx-auto max-w-2xl px-5 pb-24 pt-4">
-        <header class="mb-9 px-1">
-            <h1 class="flex items-center gap-3 text-[28px] font-extrabold leading-tight tracking-tight text-stone-900">
+    <AppHeader title="Status" titleTag="p" place="airport" />
+    <main class="page status">
+        <header>
+            <h1>
                 <span class:list={['summary-dot', `summary-dot-${tone}`]} aria-hidden="true"></span>
                 {rows ? summarize(rows) : 'Status unavailable'}
             </h1>
             {
                 rows ? (
                     <>
-                        <p class="mt-2 text-[15px] leading-relaxed text-stone-600">
-                            Whether Cebby can still find and import events from each source.
-                        </p>
-                        <p class="mt-3 text-[13px] font-semibold text-stone-500">{updatedLine(now)}</p>
+                        <p>Whether Cebby can still find and import events from each source.</p>
+                        <p class="updated">{updatedLine(now)}</p>
                     </>
                 ) : (
-                    <p class="mt-2 text-[15px] leading-relaxed text-stone-600">Cebby couldn't load its checks.</p>
+                    <p>Cebby couldn't load its checks.</p>
                 )
             }
         </header>
@@ -73,8 +71,8 @@ const description = 'Whether cebby can still find and import events from Faceboo
             rows && (
                 <>
                     {legend.length > 0 && (
-                        <p class="legend -mt-4 mb-7 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-1 text-[12px] font-semibold text-stone-500">
-                            <span class="text-stone-600">Last 7 days, 6 hours per bar:</span>
+                        <p class="legend">
+                            <span>Last 7 days, 6 hours per bar:</span>
                             {legend.map((item) => (
                                 <span class="legend-item">
                                     <span class={`bar bar-${item.tone}`} aria-hidden="true" />
@@ -84,34 +82,27 @@ const description = 'Whether cebby can still find and import events from Faceboo
                         </p>
                     )}
 
-                    <div class="space-y-7">
+                    <div class="sources">
                         {sources.map((group) => (
                             <section aria-labelledby={`source-${group.source}`}>
-                                <h2 id={`source-${group.source}`} class="mb-2.5 px-1 text-[13px] font-bold text-stone-500">
-                                    {group.label}
-                                </h2>
-                                <ul class="card-tactile divide-y divide-stone-100 overflow-hidden">
+                                <h2 id={`source-${group.source}`}>{group.label}</h2>
+                                <ul>
                                     {group.lines.map((line, li) => (
-                                        <li class:list={['check px-5 py-4', line.problem && `problem problem-${line.tone}`]}>
+                                        <li class:list={['check', line.problem && `problem problem-${line.tone}`]}>
                                             <div class="check-head">
-                                                <h3 class="text-[15px] font-bold text-stone-900">{line.label}</h3>
+                                                <h3>{line.label}</h3>
                                                 <p
                                                     class:list={[
-                                                        'shrink-0',
-                                                        line.problem
-                                                            ? ['pill-tactile', `pill-${line.tone}`]
-                                                            : ['quiet-status', `quiet-status-${line.tone}`],
+                                                        'state',
+                                                        `state-${line.tone}`,
+                                                        line.problem && 'is-problem',
                                                     ]}
                                                 >
                                                     <span class="status-dot" aria-hidden="true" />
                                                     {line.status}
                                                 </p>
                                             </div>
-                                            {line.sentence && (
-                                                <p class="check-sentence text-[15px] font-medium leading-snug text-stone-900">
-                                                    {line.sentence}
-                                                </p>
-                                            )}
+                                            {line.sentence && <p class="check-sentence">{line.sentence}</p>}
                                             {line.bars && (
                                                 <div class="check-bars" role="group" aria-label={line.barsLabel}>
                                                     {line.bars.map((bar, i) => {
@@ -146,14 +137,19 @@ const description = 'Whether cebby can still find and import events from Faceboo
                                                 </div>
                                             )}
                                             {(line.note || line.times.length > 0) && (
-                                                <div class="check-meta text-[13px] leading-relaxed text-stone-500">
-                                                    {line.note && <p class="text-stone-600">{line.note}</p>}
+                                                <div class="check-meta">
+                                                    {line.note && <p>{line.note}</p>}
                                                     {line.times.length > 0 && (
                                                         <div class="times">
                                                             <p>
                                                                 {line.times.map((time) => (
                                                                     // One line: whitespace here would indent each item.
-                                                                    <span class="time"><span class="sep" aria-hidden="true">{' · '}</span>{time}</span>
+                                                                    <span class="time">
+                                                                        <span class="sep" aria-hidden="true">
+                                                                            {' · '}
+                                                                        </span>
+                                                                        {time}
+                                                                    </span>
                                                                 ))}
                                                             </p>
                                                         </div>
@@ -167,19 +163,19 @@ const description = 'Whether cebby can still find and import events from Faceboo
                         ))}
                     </div>
 
-                    <p class="mt-9 px-1 text-[13px] leading-relaxed text-stone-500">
-                        Links are checked every hour, and finding new events runs every 6 hours. Tap or click a bar
-                        for its time and result. "Noticed" is when a problem first showed on this page. Times are
-                        Philippine time (PHT).
+                    <p class="soft small">
+                        Links are checked every hour, and finding new events runs every 6 hours. Tap or click a bar for
+                        its time and result. "Noticed" is when a problem first showed on this page. Times are Philippine
+                        time (PHT).
                     </p>
 
-                    <p class="mt-6 px-1 text-sm text-stone-500">
+                    <p class="soft">
                         Missing a platform?{' '}
                         <button
                             type="button"
                             data-open-feedback
                             data-feedback-prompt="Which platform? A link to a Cebu tech group or event on it helps us add it."
-                            class="font-semibold text-stone-700 underline-offset-4 transition-colors hover:text-purple-700 hover:underline"
+                            class="text-link"
                         >
                             Suggest one
                         </button>
@@ -191,6 +187,64 @@ const description = 'Whether cebby can still find and import events from Faceboo
 </Layout>
 
 <style>
+    .status {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2rem;
+    }
+    h1 {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        font-family: var(--font-sky);
+        font-size: clamp(1.75rem, 4.4vw, 3rem);
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -0.025em;
+    }
+    header p {
+        margin-top: 0.75rem;
+        font-size: 1.0625rem;
+        color: var(--ink-soft);
+    }
+    header .updated {
+        font-size: 0.9375rem;
+        font-weight: 600;
+    }
+    .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--ink-soft);
+    }
+    .sources {
+        display: grid;
+        gap: clamp(2.5rem, 5vw, 4rem);
+    }
+    .sources section {
+        display: grid;
+        gap: 1rem 3rem;
+        align-items: start;
+    }
+    @media (min-width: 900px) {
+        .sources section {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+        }
+    }
+    h3 {
+        font-weight: 700;
+    }
+    .small,
+    .check-meta {
+        font-size: 0.875rem;
+        line-height: 1.6;
+        color: var(--ink-soft);
+    }
+    .small {
+        max-width: 44rem;
+    }
     /* Still dots, never pulsing (.impeccable.md: ambient motion off). */
     .summary-dot {
         width: 12px;
@@ -219,20 +273,32 @@ const description = 'Whether cebby can still find and import events from Faceboo
         background: currentColor;
     }
 
-    /* Healthy lines stay quiet so a problem's pill is what the eye lands on. */
-    .quiet-status {
+    /* Healthy lines stay quiet so a problem is what the eye lands on. */
+    .state {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        font-size: 12px;
+        flex-shrink: 0;
+        gap: 0.45rem;
+        font-size: 0.875rem;
         font-weight: 700;
         line-height: 1;
     }
-    .quiet-status-emerald {
+    .state-emerald {
         color: #047857;
     }
-    .quiet-status-stone {
-        color: #78716c;
+    .state-stone {
+        color: var(--ink-soft);
+    }
+    .state-amber {
+        color: #92400e;
+    }
+    .state-rose {
+        color: #be123c;
+    }
+    .state.is-problem {
+        padding: 0.5rem 0.75rem;
+        border-radius: 999px;
+        background: color-mix(in srgb, currentColor 11%, transparent);
     }
 
     /* One check, top to bottom: name and status, a problem's sentence, the
@@ -241,7 +307,9 @@ const description = 'Whether cebby can still find and import events from Faceboo
     .check {
         display: flex;
         flex-direction: column;
-        gap: 0.7rem;
+        gap: 0.75rem;
+        padding: 1.25rem 0;
+        border-top: 1px solid var(--line);
     }
     .check-head {
         display: flex;
@@ -249,8 +317,12 @@ const description = 'Whether cebby can still find and import events from Faceboo
         justify-content: space-between;
         gap: 1rem;
     }
+    .check:last-child {
+        border-bottom: 1px solid var(--line);
+    }
     .check-sentence {
         margin-top: -0.25rem;
+        font-weight: 600;
     }
 
     /* "Label: time" items joined by dots. Each item wraps only as a whole
@@ -306,7 +378,7 @@ const description = 'Whether cebby can still find and import events from Faceboo
     }
     /* The bar whose popover is open, as in a selected tab. */
     .check-bars .bar:has(+ .bar-pop:popover-open) {
-        outline: 2px solid #44403c;
+        outline: 2px solid var(--ink);
         outline-offset: 1px;
     }
     .check-bars .bar:focus-visible {
@@ -405,14 +477,5 @@ const description = 'Whether cebby can still find and import events from Faceboo
         width: 7px;
         height: 14px;
         border-radius: 2px;
-    }
-
-    /* A problem's row carries a faint wash of its tone; the colour lives in
-       the pill and the bars, and the text stays ink and muted stone. */
-    .problem-rose {
-        background: linear-gradient(180deg, rgba(255, 241, 242, 0.75) 0%, rgba(255, 241, 242, 0.3) 100%);
-    }
-    .problem-amber {
-        background: linear-gradient(180deg, rgba(255, 251, 235, 0.75) 0%, rgba(255, 251, 235, 0.3) 100%);
     }
 </style>

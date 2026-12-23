@@ -1,98 +1,34 @@
 ---
 export const prerender = false;
+
+import SkyScene from '../../components/SkyScene.astro';
 ---
 
 <!doctype html>
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Signing in...</title>
-        <style>
-            body {
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                height: 100vh;
-                margin: 0;
-                font-family:
-                    system-ui,
-                    -apple-system,
-                    sans-serif;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            }
-            .loader {
-                text-align: center;
-                color: white;
-            }
-            .spinner {
-                border: 3px solid rgba(255, 255, 255, 0.3);
-                border-top-color: white;
-                border-radius: 50%;
-                width: 40px;
-                height: 40px;
-                animation: spin 0.8s linear infinite;
-                margin: 0 auto 20px;
-            }
-            @keyframes spin {
-                to {
-                    transform: rotate(360deg);
-                }
-            }
-            .error {
-                background: white;
-                padding: 2.5rem;
-                border-radius: 1.5rem;
-                text-align: center;
-                max-width: 450px;
-                box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
-                color: #475569;
-            }
-            .error h1 {
-                color: #1e293b;
-                margin: 0 0 1rem;
-                font-size: 1.5rem;
-                font-weight: 600;
-            }
-            .error p {
-                margin: 0 0 1.5rem;
-                line-height: 1.5;
-            }
-            .error a {
-                display: inline-block;
-                padding: 0.75rem 1.25rem;
-                border-radius: 0.5rem;
-                background: #7c3aed;
-                color: white;
-                font-weight: 500;
-                text-decoration: none;
-            }
-            [hidden] {
-                display: none;
-            }
-        </style>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <meta name="robots" content="noindex" />
+        <title>Signing in — cebby</title>
     </head>
     <body>
-        <div class="loader" id="callback-loading">
-            <div class="spinner"></div>
-            <div>Signing you in...</div>
-        </div>
-        <div class="error" id="callback-problem" hidden>
-            <h1 id="callback-title"></h1>
-            <p id="callback-text"></p>
-            <a href="/">Back to Cebby</a>
-        </div>
+        <SkyScene />
+        <main aria-live="polite">
+            <h1 id="callback-title">Signing you in</h1>
+            <p id="callback-text">This takes a moment.</p>
+            <a id="callback-home" href="/" hidden>Back to Cebby</a>
+        </main>
 
         <script src="../../lib/auth-client.ts"></script>
         <script type="module" is:inline>
             // Anyone can put any text in this page's address, so the page never shows
             // what the address says. It only picks one of its own messages.
             function stop(title, text) {
-                document.title = title;
+                document.title = `${title} — cebby`;
                 document.getElementById('callback-title').textContent = title;
                 document.getElementById('callback-text').textContent = text;
-                document.getElementById('callback-loading').hidden = true;
-                document.getElementById('callback-problem').hidden = false;
+                document.getElementById('callback-home').hidden = false;
             }
 
             const params = new URLSearchParams(window.location.search);
@@ -119,3 +55,58 @@ export const prerender = false;
         </script>
     </body>
 </html>
+
+<style>
+    body {
+        position: relative;
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        overflow: hidden;
+        color: #fff;
+        font-family: 'Inter', system-ui, sans-serif;
+        text-shadow: 0 1px 12px rgb(5 8 30 / 0.55);
+    }
+    main {
+        position: relative;
+        width: min(100%, 76rem);
+        margin-inline: auto;
+        padding: clamp(3rem, 14vh, 8rem) clamp(1.25rem, 4vw, 3.5rem);
+        box-sizing: border-box;
+    }
+    h1 {
+        max-width: 14ch;
+        margin: 0;
+        font-size: clamp(2.25rem, 7vw, 4.5rem);
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -0.03em;
+    }
+    p {
+        max-width: 32rem;
+        margin: 1rem 0 1.5rem;
+        font-size: 1.125rem;
+        font-weight: 600;
+        line-height: 1.5;
+    }
+    a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding: 0 1.25rem;
+        border-radius: 999px;
+        background: #fff;
+        color: #12183d;
+        font-weight: 700;
+        text-decoration: none;
+        text-shadow: none;
+    }
+    a[hidden] {
+        display: none;
+    }
+    a:focus-visible {
+        outline: 3px solid #ffd36e;
+        outline-offset: 4px;
+    }
+</style>

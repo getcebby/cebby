@@ -39,19 +39,19 @@ window.addEventListener('load', () => {
     pwaCloseBtn.addEventListener('click', () => hidePwaToast(true));
 
     window.addEventListener('online', () => {
-        pwaToastMessage.innerHTML = "You're back online! Refresh to get the latest content.";
+        pwaToastMessage.innerHTML = "You're back online. Reload to get the latest events.";
         showPwaToast(false);
     });
 
     window.addEventListener('offline', () => {
-        pwaToastMessage.innerHTML = 'You seemed to be offline, using cached data.';
+        pwaToastMessage.innerHTML = "You're offline. This is what was last saved on your device.";
         showPwaToast(true);
     });
 
     refreshSW = registerSW({
         immediate: true,
         onOfflineReady() {
-            pwaToastMessage.innerHTML = 'App ready to work offline';
+            pwaToastMessage.innerHTML = 'Cebby can now open without a connection.';
             showPwaToast(true);
         },
         async onNeedRefresh() {
@@ -63,7 +63,7 @@ window.addEventListener('load', () => {
                 console.error('Failed to delete "ssr-pages-cache" cache storage: ', error);
             }
 
-            pwaToastMessage.innerHTML = 'New content available, click on reload button to update!';
+            pwaToastMessage.innerHTML = 'A new version of Cebby is ready. Reload to use it.';
             showPwaToast(false);
         },
         async onRegisteredSW(swScriptUrl) {

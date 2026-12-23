@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { journeyEvents } from '../src/lib/journey';
+import { agendaEvents, journeyEvents } from '../src/lib/journey';
 import type { EventFromDB } from '../src/types/database';
 import { groupEventsByPeriod } from '../src/utils/events';
 
@@ -34,5 +34,24 @@ describe('journeyEvents', () => {
         const events = groupEventsByPeriod([event(1, '2026-10-19T03:00:00Z', true), event(2, '2026-10-19T01:00:00Z')]);
 
         expect(journeyEvents({ events, allUpcomingEvents: events.today }).map((e) => e.id)).toEqual([2, 1]);
+    });
+});
+describe('agendaEvents', () => {
+    const [wed, thu, fri] = ['2026-10-21T02:00:00Z', '2026-10-22T02:00:00Z', '2026-10-23T02:00:00Z'];
+    const live = (id: number, start: string, featured = false) =>
+        ({ ...event(id, start, featured), status: 'published' }) as EventFromDB;
+    const ids = (events: EventFromDB[]) => agendaEvents(events).map((e) => e.id);
+
+    it('goes by date when nothing is featured', () => {
+        expect(ids([live(3, fri), live(1, wed), live(2, thu)])).toEqual([1, 2, 3]);
+    });
+
+    it('puts only the next featured event on top', () => {
+        expect(ids([live(1, wed), live(2, thu, true), live(3, fri, true)])).toEqual([2, 1, 3]);
+    });
+
+    it('leaves a cancelled featured event in its place', () => {
+        const off = { ...live(2, thu, true), status: 'cancelled' } as EventFromDB;
+        expect(ids([live(1, wed), off])).toEqual([1, 2]);
     });
 });

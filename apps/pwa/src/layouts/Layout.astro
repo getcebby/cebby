@@ -2,6 +2,7 @@
 import ReloadPrompt from '../components/ReloadPrompt.astro';
 import FeedbackForm from '../components/FeedbackForm.astro';
 import Footer from '../components/Footer.astro';
+import '../styles/ground.css';
 import { pwaInfo } from 'virtual:pwa-info';
 
 // replaced dynamically
@@ -253,8 +254,8 @@ const { title = 'cebby', showFooter = false } = Astro.props;
         <style is:global>
             :root {
                 --font-sans:
-                    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
-                    Arial, sans-serif;
+                    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+                    sans-serif;
                 --font-display: 'Caveat', cursive;
                 /* Headings that sit on the sky. Variable width, so a long event
                    title can be narrow and a short one wide. */
@@ -292,13 +293,8 @@ const { title = 'cebby', showFooter = false } = Astro.props;
 
             body {
                 min-height: 100vh;
-                color: #1f1f1f;
-                background:
-                    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(168, 85, 247, 0.06) 0%, transparent 60%),
-                    radial-gradient(ellipse 60% 30% at 100% 20%, rgba(251, 191, 36, 0.05) 0%, transparent 60%),
-                    radial-gradient(ellipse 60% 30% at 0% 30%, rgba(34, 197, 94, 0.04) 0%, transparent 60%),
-                    #fafaf9;
-                background-attachment: fixed;
+                color: var(--ink);
+                background: var(--ground);
                 /* Only prevent horizontal scrolling */
                 overflow-x: hidden;
                 /* Enable vertical scrolling */
@@ -445,31 +441,16 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                 letter-spacing: 0.01em;
             }
             .pill-emerald {
-                background: linear-gradient(180deg, #ecfdf5 0%, #a7f3d0 100%);
-                color: #047857;
-                box-shadow:
-                    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-                    inset 0 -1px 0 rgba(4, 120, 87, 0.15),
-                    0 1px 2px rgba(4, 120, 87, 0.12),
-                    0 2px 6px rgba(4, 120, 87, 0.1);
+                background: #d9f7e8;
+                color: #04603f;
             }
             .pill-amber {
-                background: linear-gradient(180deg, #fffbeb 0%, #fcd34d 100%);
-                color: #92400e;
-                box-shadow:
-                    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-                    inset 0 -1px 0 rgba(146, 64, 14, 0.15),
-                    0 1px 2px rgba(146, 64, 14, 0.12),
-                    0 2px 6px rgba(146, 64, 14, 0.1);
+                background: #ffecb8;
+                color: #7a3a0c;
             }
             .pill-rose {
-                background: linear-gradient(180deg, #fff1f2 0%, #fda4af 100%);
+                background: #ffe1e6;
                 color: #9f1239;
-                box-shadow:
-                    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-                    inset 0 -1px 0 rgba(159, 18, 57, 0.15),
-                    0 1px 2px rgba(159, 18, 57, 0.12),
-                    0 2px 6px rgba(159, 18, 57, 0.1);
             }
             .pill-blue {
                 background: linear-gradient(180deg, #eff6ff 0%, #93c5fd 100%);
@@ -593,16 +574,14 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                     0 4px 12px rgba(147, 51, 234, 0.35);
             }
 
-            /* Card — vertical gradient, hairline border, multi-layer shadow */
+            /* What floats above a page: dialogs, prompts, menus. Flat, with one shadow. */
             .card-tactile {
-                background: linear-gradient(180deg, #ffffff 0%, #fafaf9 100%);
+                background: #fff;
+                color: #12183d;
                 border-radius: 24px;
                 box-shadow:
-                    inset 0 1px 0 rgba(255, 255, 255, 1),
-                    inset 0 0 0 1px rgba(15, 15, 15, 0.03),
-                    0 1px 2px rgba(15, 15, 15, 0.06),
-                    0 8px 20px rgba(15, 15, 15, 0.06),
-                    0 20px 40px rgba(15, 15, 15, 0.05);
+                    0 0 0 1px rgb(18 24 61 / 0.08),
+                    0 16px 48px rgb(18 24 61 / 0.24);
             }
 
             /* Primary CTA — purple gradient game-UI button */
@@ -696,14 +675,14 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                 }
 
                 /* Arrow nudge — any decorative arrow inside btn-primary-tactile or .arrow-nudge */
-                .btn-primary-tactile [aria-hidden="true"],
-                .arrow-nudge [aria-hidden="true"],
+                .btn-primary-tactile [aria-hidden='true'],
+                .arrow-nudge [aria-hidden='true'],
                 .arrow-nudge::after {
                     display: inline-block;
                     transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
                 }
-                .btn-primary-tactile:hover [aria-hidden="true"],
-                .arrow-nudge:hover [aria-hidden="true"] {
+                .btn-primary-tactile:hover [aria-hidden='true'],
+                .arrow-nudge:hover [aria-hidden='true'] {
                     transform: translateX(3px);
                 }
             }
@@ -713,13 +692,28 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                (tactility ON, ambient motion OFF). Stagger via animation-delay
                on individual elements, e.g. style="animation-delay: 80ms" */
             @keyframes entrance-rise {
-                0%   { transform: translateY(8px); opacity: 0; }
-                100% { transform: translateY(0); opacity: 1; }
+                0% {
+                    transform: translateY(8px);
+                    opacity: 0;
+                }
+                100% {
+                    transform: translateY(0);
+                    opacity: 1;
+                }
             }
             @keyframes entrance-pop {
-                0%   { transform: scale(0.92); opacity: 0; }
-                60%  { transform: scale(1.03); opacity: 1; }
-                100% { transform: scale(1); opacity: 1; }
+                0% {
+                    transform: scale(0.92);
+                    opacity: 0;
+                }
+                60% {
+                    transform: scale(1.03);
+                    opacity: 1;
+                }
+                100% {
+                    transform: scale(1);
+                    opacity: 1;
+                }
             }
             .entrance-rise {
                 animation: entrance-rise 320ms cubic-bezier(0.2, 0, 0, 1) backwards;
@@ -730,14 +724,26 @@ const { title = 'cebby', showFooter = false } = Astro.props;
 
             /* One-shot pop animations — added/removed via JS */
             @keyframes tactile-pop {
-                0% { transform: scale(1); }
-                40% { transform: scale(1.28); }
-                100% { transform: scale(1); }
+                0% {
+                    transform: scale(1);
+                }
+                40% {
+                    transform: scale(1.28);
+                }
+                100% {
+                    transform: scale(1);
+                }
             }
             @keyframes chip-pop {
-                0% { transform: scale(1); }
-                50% { transform: scale(1.08); }
-                100% { transform: scale(1); }
+                0% {
+                    transform: scale(1);
+                }
+                50% {
+                    transform: scale(1.08);
+                }
+                100% {
+                    transform: scale(1);
+                }
             }
             .pop-once {
                 animation: tactile-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -805,10 +811,10 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                 .lift-hover:hover .cover-zoom,
                 .btn-primary-tactile,
                 .btn-primary-tactile:hover,
-                .btn-primary-tactile [aria-hidden="true"],
-                .btn-primary-tactile:hover [aria-hidden="true"],
-                .arrow-nudge [aria-hidden="true"],
-                .arrow-nudge:hover [aria-hidden="true"] {
+                .btn-primary-tactile [aria-hidden='true'],
+                .btn-primary-tactile:hover [aria-hidden='true'],
+                .arrow-nudge [aria-hidden='true'],
+                .arrow-nudge:hover [aria-hidden='true'] {
                     transition: none;
                     transform: none;
                 }
@@ -821,16 +827,21 @@ const { title = 'cebby', showFooter = false } = Astro.props;
             }
         </style>
 
-        {/* One-shot entrance cleanup — once an entrance animation finishes,
+        {
+            /* One-shot entrance cleanup — once an entrance animation finishes,
             strip its class so a later short-lived animation (e.g. chip-pop-once
             on filter chip activate) can't restart the entrance by overriding
-            and then releasing the `animation` shorthand on the same element. */}
+            and then releasing the `animation` shorthand on the same element. */
+        }
         <script is:inline>
             (() => {
                 const ENTRANCE_CLASSES = [
-                    'entrance-rise', 'entrance-pop',
-                    'chrome-in-left', 'chrome-in-right',
-                    'subscribe-icon', 'subscribe-chip',
+                    'entrance-rise',
+                    'entrance-pop',
+                    'chrome-in-left',
+                    'chrome-in-right',
+                    'subscribe-icon',
+                    'subscribe-chip',
                 ];
                 document.addEventListener('animationend', (e) => {
                     const el = e.target;
@@ -842,12 +853,14 @@ const { title = 'cebby', showFooter = false } = Astro.props;
             })();
         </script>
 
-        {/* When the page is rendered as the destination of a cross-document
+        {
+            /* When the page is rendered as the destination of a cross-document
             View Transition, suppress entrance animations for the duration of
             the transition. Without this, cards on /events replay their
             entrance-rise on top of the VT morph, causing a visible flash as
             the VT snapshot tears down and the live element starts a fresh
-            translateY/opacity animation. */}
+            translateY/opacity animation. */
+        }
         <script is:inline>
             (() => {
                 const root = document.documentElement;
@@ -865,7 +878,8 @@ const { title = 'cebby', showFooter = false } = Astro.props;
             })();
         </script>
 
-        {/* Viewport-gated view-transition-name. Elements opt in by
+        {
+            /* Viewport-gated view-transition-name. Elements opt in by
             declaring `data-vt-name="..."`. The name only takes effect
             (via style.viewTransitionName) when the element is currently
             in the viewport — when scrolled past, the cross-page morph
@@ -873,15 +887,19 @@ const { title = 'cebby', showFooter = false } = Astro.props;
             Long-distance morphs from off-screen sources read as "card
             flying up from nowhere" — see feedback_vt_viewport_gating
             memory. Subscribe card uses a separate host-based gate;
-            this script only manages [data-vt-name] elements. */}
+            this script only manages [data-vt-name] elements. */
+        }
         <script is:inline>
             (() => {
                 const apply = (el, active) => {
                     el.style.viewTransitionName = active ? el.dataset.vtName : '';
                 };
-                const io = new IntersectionObserver((entries) => {
-                    entries.forEach((e) => apply(e.target, e.isIntersecting));
-                }, { threshold: 0.01 });
+                const io = new IntersectionObserver(
+                    (entries) => {
+                        entries.forEach((e) => apply(e.target, e.isIntersecting));
+                    },
+                    { threshold: 0.01 },
+                );
 
                 const scan = () => {
                     document.querySelectorAll('[data-vt-name]').forEach((el) => {
@@ -912,22 +930,28 @@ const { title = 'cebby', showFooter = false } = Astro.props;
             })();
         </script>
 
-        {/* Scroll-coalesced class on <html> — lets CSS short-circuit
+        {
+            /* Scroll-coalesced class on <html> — lets CSS short-circuit
             hover-driven transitions while scrolling so long lists don't
             stutter as cards pass under the cursor. Passive listener so
-            we never block the scroll itself. */}
+            we never block the scroll itself. */
+        }
         <script is:inline>
             (() => {
                 const root = document.documentElement;
                 let timer = null;
                 const stop = () => root.classList.remove('is-scrolling');
-                window.addEventListener('scroll', () => {
-                    if (!root.classList.contains('is-scrolling')) {
-                        root.classList.add('is-scrolling');
-                    }
-                    if (timer) clearTimeout(timer);
-                    timer = setTimeout(stop, 150);
-                }, { passive: true });
+                window.addEventListener(
+                    'scroll',
+                    () => {
+                        if (!root.classList.contains('is-scrolling')) {
+                            root.classList.add('is-scrolling');
+                        }
+                        if (timer) clearTimeout(timer);
+                        timer = setTimeout(stop, 150);
+                    },
+                    { passive: true },
+                );
             })();
         </script>
 

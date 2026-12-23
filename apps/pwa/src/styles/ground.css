@@ -1,0 +1,383 @@
+/*
+ * The ground: every page below its strip of sky. See .impeccable.md, "The ground".
+ * No cards. Text sits on the page, and thin lines separate one thing from the next.
+ */
+:root {
+    --ground: #f6f8fd;
+    --ink: #12183d;
+    --ink-soft: #4d5678;
+    --line: rgb(18 24 61 / 0.14);
+    --violet: #7e22ce;
+    /* A day with something on, in the calendars. */
+    --day: #e7e2f8;
+    --gutter: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+.page {
+    width: 100%;
+    max-width: 76rem;
+    margin-inline: auto;
+    padding: clamp(1.75rem, 4vw, 3rem) var(--gutter) clamp(4rem, 9vw, 7rem);
+    color: var(--ink);
+}
+.page h2,
+.page .lead-text {
+    font-family: var(--font-sky);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+.page h2 {
+    font-size: clamp(1.5rem, 2.6vw, 2.125rem);
+    line-height: 1.08;
+}
+.page p {
+    text-wrap: pretty;
+}
+.page :is(a, button, input, summary):focus-visible {
+    outline: 3px solid var(--violet);
+    outline-offset: 3px;
+    border-radius: 10px;
+}
+.soft {
+    color: var(--ink-soft);
+}
+.text-link {
+    color: var(--violet);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-color: rgb(126 34 206 / 0.35);
+    text-underline-offset: 4px;
+}
+.text-link:hover {
+    text-decoration-color: currentColor;
+}
+
+/* ---- a link that leaves Cebby says so, unless it has its own icon (Google, Outlook) ---- */
+a[target='_blank']:is(.text-link, .btn):not(:has(svg))::after,
+.event-about a[target='_blank']::after,
+.leaves-cebby::after {
+    content: '';
+    /* The same, with words for screen readers, where the browser can. */
+    content: '' / ' (opens another site)';
+    display: inline-block;
+    flex-shrink: 0;
+    width: 0.8em;
+    height: 0.8em;
+    margin-left: 0.35em;
+    vertical-align: -0.04em;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+}
+a.btn[target='_blank']::after {
+    margin-left: 0;
+}
+/* Flex drops the space the markup leaves before the icon, so the underline ends with the word. */
+a[target='_blank']:is(.text-link, .leaves-cebby) {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+}
+/* A name that wraps takes its icon along: the icon adds no width, and the padding keeps it room. */
+:is(h2, h3).leaves-cebby {
+    padding-right: 1.15em;
+}
+:is(h2, h3).leaves-cebby::after {
+    margin-right: -1.15em;
+}
+
+/* ---- buttons: solid for the one main action, white for the rest ---- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1.5px rgb(18 24 61 / 0.16);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        transform 160ms cubic-bezier(0.2, 0, 0, 1),
+        background 160ms,
+        box-shadow 160ms;
+}
+.btn:hover {
+    background: #f3e8ff;
+    box-shadow: inset 0 0 0 1.5px rgb(126 34 206 / 0.4);
+}
+.btn:active {
+    transform: scale(0.96);
+}
+.btn-main,
+.btn[aria-pressed='true'] {
+    background: var(--violet);
+    color: #fff;
+    box-shadow: none;
+}
+.btn-main:hover,
+.btn[aria-pressed='true']:hover {
+    background: #6b1cb0;
+    box-shadow: none;
+}
+.btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem;
+}
+
+/* ---- the date beside a row ---- */
+.event-date {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 3.25rem;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+.event-date b {
+    color: var(--ink);
+    font-family: var(--font-sky);
+    font-size: 1.875rem;
+    font-weight: 800;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- one event in a list ---- */
+.event-list > * {
+    border-top: 1px solid var(--line);
+}
+.event-list > :last-child {
+    border-bottom: 1px solid var(--line);
+}
+.event-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1rem;
+    align-items: start;
+    padding: 1.25rem 0;
+    color: var(--ink);
+}
+.event-row-body {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+}
+.event-row :is(h2, h3) {
+    font-family: var(--font-sky);
+    font-size: 1.1875rem;
+    font-weight: 700;
+    font-stretch: 96%;
+    line-height: 1.18;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+.event-row:hover :is(h2, h3) {
+    color: var(--violet);
+}
+.event-row-when {
+    margin-top: 0.4rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.event-row-when.is-live {
+    color: #be123c;
+}
+.event-row-where,
+.event-row-hosts {
+    margin-top: 0.15rem;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--ink-soft);
+}
+.event-row-source {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.35rem;
+    margin-top: 0.45rem;
+    font-size: 0.8125rem;
+    color: var(--ink-soft);
+}
+.event-row-source strong {
+    margin-right: 0.35rem;
+    color: var(--violet);
+}
+.event-row-source .is-warning {
+    color: #92400e;
+    font-weight: 700;
+}
+.event-row-cover {
+    display: none;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 14px;
+    background: #e4e8f4;
+}
+.event-row-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+@media (min-width: 640px) {
+    .event-row {
+        grid-template-columns: auto minmax(0, 1fr) clamp(9rem, 24%, 13rem);
+        column-gap: 1.5rem;
+        padding: 1.5rem 0;
+    }
+    .event-row :is(h2, h3) {
+        font-size: 1.375rem;
+    }
+    .event-row-cover {
+        display: block;
+        grid-column: 3;
+        grid-row: 1;
+    }
+}
+
+/* The next event, and featured ones: the poster comes first and large. */
+.is-lead > .event-row,
+.event-list-lead > :first-child > .event-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 1.25rem;
+    padding-top: 0;
+}
+.event-list-lead > :first-child {
+    border-top: 0;
+}
+.is-lead > .event-row {
+    padding-top: 1.5rem;
+}
+.event-list-lead > .is-lead:first-child > .event-row {
+    padding-top: 0;
+}
+:is(.is-lead, .event-list-lead > :first-child) > .event-row .event-row-cover {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    border-radius: 20px;
+}
+:is(.is-lead, .event-list-lead > :first-child) > .event-row > :is(.event-date, .event-row-body) {
+    grid-row: 2;
+}
+:is(.is-lead, .event-list-lead > :first-child) > .event-row :is(h2, h3) {
+    font-size: clamp(1.5rem, 3.1vw, 2.25rem);
+    font-weight: 800;
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+}
+:is(.is-lead, .event-list-lead > :first-child) > .event-row .event-row-when {
+    font-size: 1.0625rem;
+}
+
+/* Rows side by side, for what is over or beside the point. */
+.event-columns {
+    display: grid;
+    gap: 0 clamp(1.5rem, 4vw, 3.5rem);
+}
+.event-columns > * {
+    border-top: 1px solid var(--line);
+}
+.event-columns .event-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 1rem;
+    padding: 1.125rem 0;
+}
+.event-columns .event-row :is(h2, h3) {
+    font-size: 1.0625rem;
+}
+.event-columns .event-row-cover {
+    display: none;
+}
+@media (min-width: 760px) {
+    .event-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ---- a section with its heading on the left, and rows of "name: what it means" ---- */
+.page-sections {
+    display: grid;
+    gap: clamp(3rem, 7vw, 5.5rem);
+}
+.split {
+    display: grid;
+    gap: 1.25rem;
+    align-items: start;
+}
+.split > :last-child {
+    max-width: 44rem;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+}
+@media (min-width: 900px) {
+    .split {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        gap: 3rem;
+    }
+}
+.facts > div {
+    display: grid;
+    gap: 0.25rem 2rem;
+    padding: 1.125rem 0;
+    border-top: 1px solid var(--line);
+}
+.facts > div:last-child {
+    border-bottom: 1px solid var(--line);
+}
+.facts dt {
+    font-weight: 700;
+}
+.facts dd {
+    color: var(--ink-soft);
+}
+@media (min-width: 640px) {
+    .facts > div {
+        grid-template-columns: 11rem minmax(0, 1fr);
+    }
+}
+.intro {
+    max-width: 38rem;
+    font-size: clamp(1.125rem, 1.8vw, 1.375rem);
+    line-height: 1.5;
+}
+
+/* ---- an empty list says what to do next ---- */
+.nothing {
+    display: grid;
+    justify-items: start;
+    gap: 0.75rem;
+    max-width: 36rem;
+    padding: 1rem 0 2rem;
+}
+.nothing p {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    color: var(--ink-soft);
+}
+.nothing .actions {
+    margin-top: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn,
+    .btn:active {
+        transition: none;
+        transform: none;
+    }
+}

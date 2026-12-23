@@ -2,274 +2,129 @@
 import Layout from '../layouts/Layout.astro';
 import AppHeader from '../components/AppHeader.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
+import EventRow from '../components/EventRow.astro';
 ---
 
-<Layout title="Saved events — cebby">
-    <AppHeader showSearch={false} />
+<Layout title="Saved events — cebby" showFooter={true}>
+    <AppHeader title="Saved" place="cove" />
 
-    <main class="mx-auto max-w-2xl px-5 pb-32 pt-2">
-        <header class="mb-6">
-            <h1 class="text-xl font-bold text-gray-900">Saved events</h1>
-            <p class="mt-1 text-sm text-gray-500">Events you've bookmarked.</p>
-        </header>
+    <main class="page">
+        <div id="savedEventsContainer">
+            <section data-group="ahead" hidden>
+                <div class="event-list event-list-lead" data-rows></div>
+                <p class="soft kept">Saved in this browser only, so your other devices won't show them.</p>
+            </section>
+            <section data-group="over" hidden>
+                <h2>Already happened</h2>
+                <div class="event-columns" data-rows></div>
+            </section>
+        </div>
 
-        <div id="savedEventsContainer" class="space-y-5"></div>
-
-        <div id="noSavedEvents" class="hidden">
-            <div class="entrance-pop card-tactile p-8 text-center">
-                {/* Bookmark icon — a quiet visual anchor for the empty state */}
-                <div class="entrance-pop mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-50 text-purple-600" style="animation-delay: 80ms">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-                    </svg>
-                </div>
-                <div class="entrance-rise mb-3 text-base font-extrabold text-gray-900" style="animation-delay: 160ms">Nothing saved yet</div>
-                <p class="entrance-rise text-sm text-gray-500" style="animation-delay: 220ms">
-                    Tap the bookmark icon on any event to keep track of it here.
-                </p>
-                <a href="/events" class="press-sm btn-primary-tactile entrance-pop mt-5 inline-flex" style="animation-delay: 320ms">
-                    Browse events <span aria-hidden="true">→</span>
-                </a>
+        <div id="noSavedEvents" class="nothing" hidden>
+            <h2 data-title>Nothing saved yet</h2>
+            <p>Open an event and tap Save. It stays here, in this browser, until you take it off.</p>
+            <div class="actions">
+                <a href="/events" class="btn btn-main">See what's coming up</a>
+                <a href="/calendar" class="btn">Look by month</a>
             </div>
         </div>
+
+        <noscript>
+            <p>Saved events live in your browser, and showing them needs JavaScript.</p>
+        </noscript>
+
+        <template data-event-row><EventRow brief heading="h2" /></template>
     </main>
 
     <BottomTabDock active="saved" />
 </Layout>
 
 <script>
-    import { resolveVenue } from '../data/venues';
+    import type { RowEvent } from '../lib/event-row';
+    import { splitRows } from '../lib/search-rows';
+    import { eventRow, rowsAdded } from '../scripts/event-rows';
 
-    type SavedEvent = {
-        id?: number;
-        slug?: string | null;
-        name?: string;
-        start_time?: string;
-        end_time?: string | null;
-        location?: string | null;
-        cover_photo?: string | null;
-    };
+    const list = document.getElementById('savedEventsContainer')!;
+    const empty = document.getElementById('noSavedEvents')!;
 
-    function pad2(n: number): string {
-        return n.toString().padStart(2, '0');
+    function fill(group: string, rows: RowEvent[]) {
+        const section = list.querySelector<HTMLElement>(`[data-group="${group}"]`)!;
+        section.hidden = rows.length === 0;
+        section.querySelector('[data-rows]')!.replaceChildren(
+            ...rows.map((row) => {
+                const item = document.createElement('div');
+                item.appendChild(eventRow(row));
+                return item;
+            }),
+        );
     }
 
-    function formatTimeRange(start: string, end?: string | null): string {
+    function draw() {
+        let saved: RowEvent[] = [];
         try {
-            const s = new Date(start);
-            const startStr = s.toLocaleString('en-PH', {
-                weekday: 'short',
-                hour: 'numeric',
-                minute: '2-digit',
-                hour12: true,
-            });
-            if (end) {
-                const e = new Date(end);
-                const endStr = e.toLocaleString('en-PH', {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    hour12: true,
-                });
-                return `${startStr} – ${endStr}`;
-            }
-            return startStr;
+            const stored = JSON.parse(localStorage.getItem('savedEvents') || '[]');
+            if (Array.isArray(stored)) saved = stored;
         } catch {
-            return start;
+            // Unreadable storage is the same as nothing saved.
         }
-    }
-
-    function buildEventCard(event: SavedEvent): HTMLAnchorElement {
-        const a = document.createElement('a');
-        a.href = `/events/${event.slug || event.id}`;
-        a.className = 'press lift-hover card-tactile block overflow-hidden';
-        a.setAttribute('data-astro-prefetch', 'viewport');
-
-        const startDate = event.start_time ? new Date(event.start_time) : new Date();
-        const day = pad2(startDate.getDate());
-        const month = startDate.toLocaleString('default', { month: 'short' });
-
-        // VT names match EventCard.astro / events/[slug].astro so opening a
-        // saved event morphs the same way as opening it from /events.
-        const vtName = (slot: string) => `event-${slot}-${event.id ?? event.slug ?? ''}`;
-
-        if (event.cover_photo) {
-            const photoWrap = document.createElement('div');
-            photoWrap.className = 'relative aspect-[16/9] overflow-hidden';
-
-            const img = document.createElement('img');
-            img.src = event.cover_photo;
-            img.alt = event.name || '';
-            // Eager + intrinsic dimensions so the IMG is paint-ready when
-            // the View Transition captures the back-nav snapshot.
-            img.loading = 'eager';
-            img.decoding = 'async';
-            img.width = 800;
-            img.height = 450;
-            img.className = 'cover-zoom h-full w-full object-cover';
-            img.style.viewTransitionName = vtName('cover');
-            photoWrap.appendChild(img);
-
-            const chip = document.createElement('div');
-            chip.className = 'date-chip absolute left-4 top-4 text-center';
-            chip.style.viewTransitionName = vtName('date');
-            const dayEl = document.createElement('div');
-            dayEl.className = 'text-xl font-extrabold leading-none text-gray-900';
-            dayEl.textContent = day;
-            const monthEl = document.createElement('div');
-            monthEl.className = 'mt-1 text-[10px] font-bold uppercase tracking-wider text-gray-500';
-            monthEl.textContent = month;
-            chip.appendChild(dayEl);
-            chip.appendChild(monthEl);
-            photoWrap.appendChild(chip);
-
-            a.appendChild(photoWrap);
-        }
-
-        const body = document.createElement('div');
-        body.className = 'p-5';
-
-        if (!event.cover_photo) {
-            const head = document.createElement('div');
-            head.className = 'mb-3 flex items-start justify-between';
-            const chip = document.createElement('div');
-            chip.className = 'date-chip date-chip-purple inline-block text-center';
-            chip.style.viewTransitionName = vtName('date');
-            const dayEl = document.createElement('div');
-            dayEl.className = 'text-xl font-extrabold leading-none text-purple-900';
-            dayEl.textContent = day;
-            const monthEl = document.createElement('div');
-            monthEl.className = 'mt-1 text-[10px] font-bold uppercase tracking-wider text-purple-700';
-            monthEl.textContent = month;
-            chip.appendChild(dayEl);
-            chip.appendChild(monthEl);
-            head.appendChild(chip);
-            body.appendChild(head);
-        }
-
-        const title = document.createElement('h3');
-        title.className = 'mb-1.5 text-lg font-extrabold leading-snug text-gray-900 line-clamp-2';
-        title.textContent = event.name || '';
-        title.style.viewTransitionName = vtName('title');
-        body.appendChild(title);
-
-        const meta = document.createElement('p');
-        meta.className = 'flex flex-wrap items-center gap-x-1.5 text-sm text-gray-500 line-clamp-1';
-        if (event.start_time) {
-            const time = document.createElement('time');
-            time.dateTime = event.start_time;
-            time.textContent = formatTimeRange(event.start_time, event.end_time);
-            time.style.viewTransitionName = vtName('time');
-            meta.appendChild(time);
-        }
-        if (event.location) {
-            if (event.start_time) {
-                const sep = document.createElement('span');
-                sep.setAttribute('aria-hidden', 'true');
-                sep.textContent = '·';
-                meta.appendChild(sep);
-            }
-            const venue = buildVenue(event.location);
-            venue.style.viewTransitionName = vtName('location');
-            meta.appendChild(venue);
-        }
-        body.appendChild(meta);
-
-        a.appendChild(body);
-        return a;
-    }
-
-    function buildPinIcon(): SVGSVGElement {
-        const ns = 'http://www.w3.org/2000/svg';
-        const svg = document.createElementNS(ns, 'svg');
-        svg.setAttribute('width', '12');
-        svg.setAttribute('height', '12');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('fill', 'none');
-        svg.setAttribute('stroke', 'currentColor');
-        svg.setAttribute('stroke-width', '2');
-        svg.setAttribute('stroke-linecap', 'round');
-        svg.setAttribute('stroke-linejoin', 'round');
-        svg.setAttribute('class', 'shrink-0');
-        const path = document.createElementNS(ns, 'path');
-        path.setAttribute('d', 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z');
-        const circle = document.createElementNS(ns, 'circle');
-        circle.setAttribute('cx', '12');
-        circle.setAttribute('cy', '10');
-        circle.setAttribute('r', '3');
-        svg.appendChild(path);
-        svg.appendChild(circle);
-        return svg;
-    }
-
-    function buildSpan(className: string, text: string): HTMLSpanElement {
-        const span = document.createElement('span');
-        span.className = className;
-        span.textContent = text;
-        return span;
-    }
-
-    // Returns a plain inline-text venue label (pin icon + canonical name · neighborhood)
-    // sized to live inside the meta line alongside the date — no chip chrome.
-    function buildVenue(location: string): HTMLSpanElement {
-        const venue = resolveVenue(location);
-        const span = document.createElement('span');
-        span.className = 'inline-flex max-w-full items-center gap-1';
-        const icon = buildPinIcon();
-        icon.classList.add('opacity-60');
-        span.appendChild(icon);
-        if (venue) {
-            span.title = `${venue.name} · ${venue.neighborhood}`;
-            span.appendChild(buildSpan('truncate', `${venue.name} · ${venue.neighborhood}`));
-        } else {
-            span.appendChild(buildSpan('truncate', location));
-        }
-        return span;
-    }
-
-    function loadSavedEvents() {
-        const container = document.getElementById('savedEventsContainer');
-        const empty = document.getElementById('noSavedEvents');
-        if (!container || !empty) return;
-
-        let saved: SavedEvent[] = [];
-        try {
-            saved = JSON.parse(localStorage.getItem('savedEvents') || '[]');
-        } catch {
-            saved = [];
-        }
-
-        container.replaceChildren();
-
-        if (saved.length === 0) {
-            empty.classList.remove('hidden');
-            return;
-        }
-
-        empty.classList.add('hidden');
-        saved.forEach((event) => {
-            container.appendChild(buildEventCard(event));
+        const start = (row: RowEvent) => Date.parse(row.start_time ?? '') || 0;
+        const { ahead, over } = splitRows(saved);
+        fill(
+            'ahead',
+            ahead.sort((a, b) => start(a) - start(b)),
+        );
+        fill(
+            'over',
+            over.sort((a, b) => start(b) - start(a)),
+        );
+        // One boat in the header for each event still ahead.
+        document.querySelectorAll<HTMLElement>('[data-boat]').forEach((boat) => {
+            boat.toggleAttribute('data-moored', Number(boat.dataset.boat) < ahead.length);
         });
+        empty.hidden = ahead.length > 0;
+        empty.querySelector('[data-title]')!.textContent =
+            over.length > 0 ? 'Nothing saved for later' : 'Nothing saved yet';
+        rowsAdded();
     }
 
-    // Build synchronously so cards (and their VT name slots) exist before
-    // the browser captures the back-nav snapshot.
-    loadSavedEvents();
-    window.addEventListener('storage', (e) => {
-        if (e.key === 'savedEvents') loadSavedEvents();
+    // Draw at once, so rows and their transition names exist before the browser
+    // captures the page on the way back from an event.
+    draw();
+    window.addEventListener('storage', (event) => {
+        if (event.key === 'savedEvents' || event.key === null) draw();
+    });
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) draw();
     });
 </script>
 
 <style>
-    .line-clamp-1 {
-        display: -webkit-box;
-        -webkit-line-clamp: 1;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+    .page {
+        display: flex;
+        flex-direction: column;
+        gap: clamp(3rem, 7vw, 5rem);
+        min-height: 60vh;
     }
-    .line-clamp-2 {
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+    #savedEventsContainer {
+        display: contents;
+    }
+    #noSavedEvents:not([hidden]) {
+        order: -1;
+    }
+    #noSavedEvents[hidden] {
+        display: none;
+    }
+    [data-group='ahead'] {
+        max-width: 52rem;
+    }
+    h2 {
+        margin-bottom: 1.25rem;
+    }
+    .nothing h2 {
+        margin: 0;
+    }
+    .kept {
+        margin-top: 1.5rem;
+        font-size: 0.9375rem;
     }
 </style>
