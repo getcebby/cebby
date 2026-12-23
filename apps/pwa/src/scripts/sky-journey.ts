@@ -107,6 +107,7 @@ function start(root: HTMLElement) {
             shown.stop = to.stop;
             const id = stops[to.stop].dataset.day;
             marks.forEach((m) => m.toggleAttribute('data-active', m.dataset.mark === id));
+            marks[0]?.parentElement?.toggleAttribute('data-past', !id);
         }
         running = !arrived;
         if (running) requestAnimationFrame(frame);

@@ -13,6 +13,7 @@ import {
     sunTimes,
     waitLabel,
     type Rgb,
+    nextDusk,
 } from '../src/lib/sky';
 
 const at = (local: string) => new Date(local + '+08:00').getTime();
@@ -126,5 +127,23 @@ describe('wording', () => {
         expect(isParolSeason(at('2027-01-05T12:00:00'))).toBe(true);
         expect(isParolSeason(at('2027-01-20T12:00:00'))).toBe(false);
         expect(isParolSeason(at('2026-06-01T12:00:00'))).toBe(false);
+    });
+});
+
+describe('nextDusk', () => {
+    it('is always ahead, within a day, with the Sun down and white text readable on the sea', () => {
+        const channel = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+        const start = Date.parse('2026-01-01T00:00:00+08:00');
+        for (let hour = 0; hour < 366 * 24; hour += 5) {
+            const from = start + hour * 3_600_000;
+            const dusk = nextDusk(from);
+            expect(dusk).toBeGreaterThan(from);
+            expect(dusk - from).toBeLessThan(24.1 * 3_600_000);
+
+            const scene = sceneAt(dusk);
+            expect(scene.altitude).toBeLessThan(0);
+            const [r, g, b] = scene.water[1].map(channel);
+            expect(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)).toBeGreaterThan(4.5);
+        }
     });
 });

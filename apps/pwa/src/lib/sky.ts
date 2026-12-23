@@ -278,3 +278,9 @@ export function isParolSeason(ms: number): boolean {
     const month = d.getUTCMonth();
     return month >= 8 || (month === 0 && d.getUTCDate() <= 9);
 }
+
+/** The first dusk after a moment: 40 minutes past sunset, when lamps are lit. */
+export function nextDusk(ms: number): number {
+    const dusk = (day: number) => sunTimes(day).sunset + 40 * 60_000;
+    return dusk(ms) > ms ? dusk(ms) : dusk(ms + 86_400_000);
+}

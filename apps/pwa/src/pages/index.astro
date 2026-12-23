@@ -15,7 +15,7 @@ import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
 import { journeyEvents } from '../lib/journey';
 import { getPartnerCards } from '../lib/partners';
 import { jsonForScript } from '../lib/safe-html';
-import { dayNumber, daylightNote, isParolSeason, waitLabel } from '../lib/sky';
+import { css, dayNumber, daylightNote, isParolSeason, nextDusk, sceneAt, waitLabel } from '../lib/sky';
 
 // Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
 // Homepage is identical across users; the sky corrects itself in the browser.
@@ -94,6 +94,27 @@ const marks = [
         .map((s) => ({ day: s.day, id: `event-${s.event.id}`, label: shortDate.format(s.moment) })),
 ];
 const parols = isParolSeason(now);
+
+// The journey ends at the next dusk, when the communities' lanterns are lit.
+const dusk = nextDusk(stops.at(-1)?.moment ?? now);
+// The sea below is the same water, seen at that moment, so the join doesn't show.
+const sea = css(sceneAt(dusk).water[1]);
+
+/** One lantern's piece of the string, which dips once every four lanterns. */
+const SWAG = 4;
+const dip = (at: number) => 8 + 34 * (1 - (2 * at - 1) ** 2);
+const lanterns = partners.map((partner, i) => {
+    const from = (i % SWAG) / SWAG;
+    const to = from + 1 / SWAG;
+    const slope = 34 * -4 * (2 * from - 1);
+    return {
+        partner,
+        // A piece of a parabola is exactly one quadratic curve.
+        wire: `M0 ${dip(from)}Q50 ${dip(from) + slope / SWAG / 2} 100 ${dip(to)}`,
+        drop: dip((from + to) / 2),
+    };
+});
+const allPartners = partners.every((p) => p.is_partner);
 
 const metaDescription =
     'Cebu tech events with sources you can verify. Cebby aggregates meetups, workshops, conferences, and hackathons from Luma, Eventbrite, Meetup, and Facebook into one calm feed.';
@@ -304,13 +325,69 @@ const faqPageJsonLd = {
                     </>
                 ))
             }
-            <div class="journey-end"></div>
+            {
+                lanterns.length > 0 && (
+                    <section class="stop stop-lanterns" data-moment={dusk} aria-labelledby="communities">
+                        <div class="stop-inner">
+                            <ul class="lanterns">
+                                {lanterns.map(({ partner, wire, drop }) => (
+                                    <li>
+                                        <svg
+                                            class="wire"
+                                            viewBox="0 0 100 50"
+                                            preserveAspectRatio="none"
+                                            aria-hidden="true"
+                                        >
+                                            <path d={wire} />
+                                        </svg>
+                                        <a
+                                            href={partner.href}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            style={`margin-top:${drop.toFixed(1)}px`}
+                                        >
+                                            <span class="lantern">
+                                                {partner.primary_photo ? (
+                                                    <img src={partner.primary_photo} alt="" loading="lazy" />
+                                                ) : (
+                                                    <span aria-hidden="true">{partner.name.charAt(0)}</span>
+                                                )}
+                                            </span>
+                                            <span class="lantern-name">{partner.name}</span>
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                            <div class="lantern-text">
+                                <h2 id="communities" class="fit-medium">
+                                    The communities behind the events
+                                </h2>
+                                <p>
+                                    {allPartners
+                                        ? 'All Cebby partners, most recently active first.'
+                                        : 'Cebby partners first, most recently active first.'}
+                                </p>
+                                <div class="stop-actions">
+                                    <a href="/partners" class="press-sm sky-button">
+                                        See every community
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                )
+            }
+            {lanterns.length === 0 && <div class="journey-end" />}
         </main>
     </div>
 
-    <div class="ground">
-        <div class="mx-auto max-w-3xl space-y-12 px-5 pb-32 pt-12 sm:pb-0 sm:pt-16">
-            <section class="ground-lead">
+    {/* The sea rises over the city and carries the rest of the page. */}
+    <div class="sea" style={`--sea:${sea}`}>
+        <svg class="sea-edge" viewBox="0 0 1440 44" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 26C180 4 330 4 520 22S860 44 1040 24S1330 4 1440 20V45H0Z"></path>
+        </svg>
+        <div class="sea-inner">
+            <section class="sea-lead">
                 <h2>
                     {
                         stops.length === 0
@@ -320,24 +397,22 @@ const faqPageJsonLd = {
                               : "That's everything announced so far"
                     }
                 </h2>
-                <p>
-                    We check Luma, Eventbrite, Meetup and Facebook every few hours. Subscribe once and new events land
-                    in your own calendar.
-                </p>
-                <div class="mt-6 flex flex-wrap items-center gap-4">
-                    <a href="/calendar" class="press-sm btn-primary-tactile !px-5 !py-3 !text-sm"
-                        >Subscribe to the calendar</a
-                    >
-                    <a href="/events" class="press-sm text-sm font-semibold text-gray-700 hover:text-purple-700"
-                        >See the list</a
-                    >
+                <div>
+                    <p>
+                        We check Luma, Eventbrite, Meetup and Facebook every few hours. Subscribe once and new events
+                        land in your own calendar.
+                    </p>
+                    <div class="stop-actions">
+                        <a href="/calendar" class="press-sm sky-button">Subscribe to the calendar</a>
+                        <a href="/events" class="press-sm sky-button sky-button-quiet">See the list</a>
+                    </div>
                 </div>
             </section>
 
             {
                 stops.length === 0 && recent.length > 0 && (
-                    <section>
-                        <h2 class="mb-4 text-xl font-bold text-gray-900">Just wrapped</h2>
+                    <section class="sea-row">
+                        <h2>Just wrapped</h2>
                         <div class="grid gap-5 sm:grid-cols-2">
                             {recent.map((event) => (
                                 <EventCard event={event} variant="recent" />
@@ -347,97 +422,27 @@ const faqPageJsonLd = {
                 )
             }
 
-            {/* Partners */}
-            {
-                partners.length > 0 && (
-                    <section>
-                        <header class="mb-4">
-                            <div class="flex items-baseline justify-between">
-                                <h2 class="text-xl font-bold text-gray-900">Communities</h2>
-                                <a
-                                    href="/partners"
-                                    class="arrow-nudge text-sm font-semibold text-purple-700 hover:text-purple-900"
-                                >
-                                    See all <span aria-hidden="true">→</span>
-                                </a>
-                            </div>
-                            <p class="mt-1 text-sm text-gray-500">
-                                Cebu tech communities whose events flow into the feed.
-                            </p>
-                        </header>
-                        <div class="card-tactile p-5">
-                            <div class="grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-6">
-                                {partners.map((p) => (
-                                    <a
-                                        href={p.href}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="group flex flex-col items-center gap-2"
-                                    >
-                                        {p.primary_photo ? (
-                                            <img
-                                                src={p.primary_photo}
-                                                alt={p.name}
-                                                loading="lazy"
-                                                class="h-14 w-14 rounded-2xl object-cover shadow-soft-1 transition-transform duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100"
-                                            />
-                                        ) : (
-                                            <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-50 text-lg font-extrabold text-purple-600 shadow-soft-1 transition-transform duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100">
-                                                {p.name.charAt(0)}
-                                            </div>
-                                        )}
-                                        <div class="line-clamp-2 text-center text-[11px] font-semibold leading-tight text-gray-700 transition-colors duration-200 group-hover:text-purple-700">
-                                            {p.name}
-                                        </div>
-                                        {p.is_partner && (
-                                            <span class="proof-chip proof-chip-violet" title="Cebby partner">
-                                                Partner
-                                            </span>
-                                        )}
-                                    </a>
-                                ))}
-                            </div>
-                        </div>
-                    </section>
-                )
-            }
-
-            {/* FAQ */}
-            <section>
-                <h2 class="mb-4 text-xl font-bold text-gray-900">Frequently asked</h2>
-                <div class="space-y-3">
+            <section class="sea-row">
+                <h2>Questions</h2>
+                <div class="questions">
                     {
                         faqs.map((faq) => (
-                            <details class="card-tactile group p-5">
-                                <summary class="cursor-pointer list-none text-base font-extrabold text-gray-900 transition-colors duration-200 hover:text-purple-700">
-                                    <span class="flex items-center justify-between gap-4">
-                                        {faq.q}
-                                        <svg
-                                            width="18"
-                                            height="18"
-                                            viewBox="0 0 18 18"
-                                            fill="none"
-                                            class="flex-shrink-0 text-gray-400 transition-transform duration-200 group-hover:text-purple-500 group-open:rotate-180"
-                                        >
-                                            <path
-                                                d="M4 7l5 5 5-5"
-                                                stroke="currentColor"
-                                                stroke-width="1.75"
-                                                stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                            />
-                                        </svg>
-                                    </span>
+                            <details>
+                                <summary>
+                                    {faq.q}
+                                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                                        <path d="M9 3v12M3 9h12" />
+                                    </svg>
                                 </summary>
-                                <p class="mt-3 text-sm text-gray-600">{faq.a}</p>
+                                <p>{faq.a}</p>
                             </details>
                         ))
                     }
                 </div>
             </section>
         </div>
-        {/* In here, not in the layout, so it sits on the ground and not under the sky. */}
-        <div class="sm:pb-24"><Footer /></div>
+        {/* In here, not in the layout, so it sits in the sea and not under the sky. */}
+        <Footer />
     </div>
 
     <BottomTabDock active="none" />
@@ -551,6 +556,11 @@ const faqPageJsonLd = {
         }
         .journey-marks a:hover svg {
             scale: 1.2;
+        }
+        /* The dates are behind us once the lanterns are up. */
+        .journey-marks[data-past]:not(:focus-within) {
+            opacity: 0;
+            pointer-events: none;
         }
         .journey-marks a[data-active] span {
             opacity: 1;
@@ -823,26 +833,224 @@ const faqPageJsonLd = {
         }
     }
 
-    .ground {
+    /* Communities, as lanterns on a string across the whole sky. */
+    .stop-lanterns {
+        grid-template-columns: minmax(0, 1fr);
+        /* 100vw includes a classic scrollbar; don't let the string overflow by it. */
+        overflow-x: clip;
+    }
+    .stop-lanterns .stop-inner {
+        min-width: 0;
+    }
+    .lanterns {
+        display: flex;
+        margin-inline: calc(50% - 50vw);
+        padding: 0.5rem 0 1rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .lanterns li {
+        position: relative;
+        flex: 1 0 clamp(6.75rem, 8.33vw, 12rem);
+    }
+    .wire {
+        position: absolute;
+        inset: 0 0 auto;
+        width: 100%;
+        height: 50px;
+        overflow: visible;
+    }
+    .wire path {
+        fill: none;
+        stroke: rgb(255 226 170 / 0.75);
+        stroke-width: 1.5;
+        vector-effect: non-scaling-stroke;
+    }
+    .lanterns a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 0 0.4rem;
+        /* Swings from the string, not from its own middle. */
+        transform-origin: 50% 0;
+        transition: rotate 700ms cubic-bezier(0.34, 1.8, 0.5, 1);
+    }
+    .lanterns a::before {
+        content: '';
+        width: 1.5px;
+        height: 1.5rem;
+        background: rgb(255 226 170 / 0.75);
+    }
+    .lantern {
+        display: grid;
+        place-items: center;
+        width: clamp(4.25rem, 5.6vw, 6.5rem);
+        aspect-ratio: 1;
+        overflow: hidden;
+        border: 3px solid #ffd98c;
+        /* Rounder than an app icon, square enough not to crop a logo's name. */
+        border-radius: 32%;
+        background: #fff;
+        color: #4a2794;
+        font-size: 1.75rem;
+        font-weight: 800;
+        box-shadow: 0 0 34px 4px rgb(255 196 92 / 0.5);
+    }
+    .lantern img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .lantern-name {
+        margin-top: 0.7rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1.25;
+        text-align: center;
+        text-shadow: var(--sky-text-shadow);
+        text-wrap: balance;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+    }
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+        .lanterns li:hover a {
+            rotate: 5deg;
+        }
+        .lanterns li:nth-child(even):hover a {
+            rotate: -5deg;
+        }
+    }
+    .lantern-text {
+        margin-top: clamp(1rem, 3svh, 2.25rem);
+    }
+    .lantern-text p {
+        margin-top: 0.7rem;
+        font-weight: 500;
+    }
+
+    .sea {
         position: relative;
         z-index: 30;
-        background: #fafaf9;
-        border-radius: 36px 36px 0 0;
+        padding-bottom: 8rem;
+        background: linear-gradient(to bottom, var(--sea), #0a0f33 85%);
+        color: #fff;
     }
-    .ground-lead h2 {
+    .sea-edge {
+        position: absolute;
+        bottom: calc(100% - 1px);
+        left: 0;
+        width: 100%;
+        height: clamp(22px, 3vw, 44px);
+        fill: var(--sea);
+    }
+    .sea-inner {
+        display: grid;
+        gap: clamp(4rem, 10vw, 8rem);
+        max-width: 80rem;
+        margin-inline: auto;
+        padding: clamp(2.5rem, 6vw, 5rem) clamp(1.25rem, 6vw, 6rem) 0;
+    }
+    .sea h2 {
         font-family: var(--font-sky);
-        font-size: clamp(1.75rem, 4.6vw, 3rem);
         font-weight: 800;
-        line-height: 1.05;
         letter-spacing: -0.02em;
-        color: #1c1b3a;
         text-wrap: balance;
     }
-    .ground-lead p {
-        max-width: 36rem;
-        margin-top: 0.9rem;
-        color: #57534e;
+    .sea-lead h2 {
+        font-size: clamp(2rem, 5.2vw, 4.25rem);
+        font-stretch: 110%;
+        line-height: 1;
+    }
+    .sea-lead p {
+        max-width: 34rem;
+        font-size: 1.0625rem;
         line-height: 1.6;
+    }
+    .sea-row h2 {
+        font-size: clamp(1.6rem, 3vw, 2.5rem);
+        line-height: 1.05;
+    }
+    .sea-lead,
+    .sea-row {
+        display: grid;
+        gap: 1.5rem;
+    }
+    @media (min-width: 900px) {
+        .sea-lead,
+        .sea-row {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+            gap: 4rem;
+        }
+    }
+    .questions details {
+        border-top: 1px solid rgb(255 255 255 / 0.24);
+    }
+    .questions details:last-child {
+        border-bottom: 1px solid rgb(255 255 255 / 0.24);
+    }
+    .questions summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.15rem 0;
+        font-size: 1.1875rem;
+        font-weight: 700;
+        cursor: pointer;
+        list-style: none;
+    }
+    .questions summary::-webkit-details-marker {
+        display: none;
+    }
+    .questions svg {
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        transition: rotate 200ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .questions details[open] svg {
+        rotate: 45deg;
+    }
+    .questions details p {
+        max-width: 38rem;
+        padding-bottom: 1.4rem;
+        line-height: 1.6;
+        color: rgb(255 255 255 / 0.88);
+    }
+    .sea :is(a, summary):focus-visible {
+        outline: 3px solid #ffd36e;
+        outline-offset: 4px;
+        border-radius: 12px;
+    }
+
+    /* The shared footer, without its card and in white. */
+    .sea :global(footer) {
+        margin-top: clamp(4rem, 8vw, 7rem);
+        padding-bottom: 0;
+    }
+    .sea :global(footer > div) {
+        max-width: 80rem;
+        padding-inline: clamp(1.25rem, 6vw, 6rem);
+    }
+    .sea :global(footer .card-tactile) {
+        padding: 0;
+        background: none;
+        box-shadow: none;
+    }
+    .sea :global(footer .bg-stone-50) {
+        background: none;
+    }
+    .sea :global(footer *) {
+        border-color: rgb(255 255 255 / 0.24);
+        color: #fff;
+    }
+    .sea :global(footer :is(a, button):hover) {
+        text-decoration: underline;
+        text-underline-offset: 4px;
     }
 </style>
 
