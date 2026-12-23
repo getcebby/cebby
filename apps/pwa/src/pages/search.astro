@@ -258,6 +258,7 @@ const metaDescription = query
         // Only the newest search may draw.
         const mine = ++latest;
         form.classList.remove('is-busy');
+        root.removeAttribute('aria-busy');
         if (!query) return show('start');
 
         form.classList.add('is-busy');
