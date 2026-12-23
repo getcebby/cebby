@@ -25,7 +25,12 @@ interface Props {
 
 const { event, brief = false, live = false, priority = false, heading: Heading = 'h3' } = Astro.props;
 const view = event && rowView(event);
-const when = live && event ? liveParts(event.start_time, event.end_time).filter(Boolean).join(' ') : view?.when;
+const off = event?.status === 'cancelled';
+const when = off
+    ? 'Cancelled'
+    : live && event
+      ? liveParts(event.start_time, event.end_time).filter(Boolean).join(' ')
+      : view?.when;
 const vt = (slot: string) => view?.vt(slot);
 
 const organizers = event && !brief ? getOrganizers(event).map((o) => o.name) : [];
@@ -38,7 +43,7 @@ const source = canonical && (getSourceDomain(canonical) ?? canonical.display_nam
 const trust = event && !brief ? getEventTrustSignal(event) : null;
 ---
 
-<a href={view?.href} class="event-row" data-part="link" data-astro-prefetch="tap">
+<a href={view?.href} class:list={['event-row', off && 'is-off']} data-part="link" data-astro-prefetch="tap">
     <EventDate start={event?.start_time} vtName={vt('date')} />
     {
         view?.cover ? (
@@ -62,7 +67,9 @@ const trust = event && !brief ? getEventTrustSignal(event) : null;
     }
     <div class="event-row-body">
         <Heading data-part="name" data-vt-name={vt('title')}>{view?.name}</Heading>
-        <p class:list={['event-row-when', live && 'is-live']} data-part="when" data-vt-name={vt('time')}>{when}</p>
+        <p class:list={['event-row-when', (live || off) && 'is-live']} data-part="when" data-vt-name={vt('time')}>
+            {when}
+        </p>
         <p class="event-row-where" data-part="where" data-vt-name={vt('location')}>{view?.where}</p>
         {hosts && <p class="event-row-hosts">Hosted by {hosts}</p>}
         {

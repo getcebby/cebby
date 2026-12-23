@@ -7,7 +7,7 @@
  * reads a CSS variable set by `sceneVars`, and nothing moves by itself.
  */
 import { moonPath, sceneAt } from '../lib/sky';
-import { sceneVars } from '../lib/sky-vars';
+import { sceneVarMap, sceneVars } from '../lib/sky-vars';
 import { monthScene } from '../lib/months';
 import type { Place } from '../lib/places';
 import { skyline } from '../lib/skyline';
@@ -31,12 +31,15 @@ const wet =
     ['bridge', 'lighthouse', 'cove'].includes(place) || (place === 'month' && monthScene(month).ground === 'sea');
 const moment = at ? new Date(at).getTime() : Date.now();
 const scene = sceneAt(moment);
+const vars = sceneVarMap(scene);
 const { hills, city, bridge } = skyline;
 // The drawing keeps its scale on wide screens, so the hills and city repeat to
 // both sides. Every other copy is mirrored, which makes the edges line up.
 const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 'translate(-3200)'];
 ---
 
+{/* The page behind the header is the same colour, because iOS paints its status bar with it. */}
+<style is:inline set:html={`:root{--sky-top:${vars['--sky-0']}}`}></style>
 <div
     class:list={['sky', className]}
     data-sky={at ? 'fixed' : 'now'}

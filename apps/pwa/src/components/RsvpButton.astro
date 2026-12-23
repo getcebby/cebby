@@ -16,7 +16,6 @@ const { event } = Astro.props;
 const canonical = getCanonicalSource(event);
 const sourceName =
     (canonical?.display_name === 'Website' ? getSourceDomain(canonical) : canonical?.display_name) ?? 'the source';
-const baseRsvpUrl = canonical?.url ?? '#';
 
 function isHappeningNow(start: Date, end?: Date): boolean {
     const now = new Date();
@@ -30,16 +29,17 @@ const isNow = startDate ? isHappeningNow(startDate, endDate) : false;
 const hasEnded = startDate ? new Date() > (endDate || new Date(startDate.getTime() + 4 * 60 * 60 * 1000)) : false;
 
 const eventState: EventState = isNow ? 'live' : hasEnded ? 'ended' : 'upcoming';
-const rsvpUrl = addUtmParameters(baseRsvpUrl, { medium: 'rsvp_button', eventState });
+// Some events have no page to sign up on. The event page says so.
+const rsvpUrl = canonical?.url ? addUtmParameters(canonical.url, { medium: 'rsvp_button', eventState }) : null;
 ---
 
 {
-    isNow ? (
+    hasEnded ? (
+        <p>This event is over.</p>
+    ) : !rsvpUrl ? null : isNow ? (
         <a href={rsvpUrl} target="_blank" rel="noopener noreferrer" class="btn btn-main">
             On now, open on {sourceName}
         </a>
-    ) : hasEnded ? (
-        <p>This event is over.</p>
     ) : (
         <a href={rsvpUrl} target="_blank" rel="noopener noreferrer" class="btn btn-main">
             RSVP on {sourceName}

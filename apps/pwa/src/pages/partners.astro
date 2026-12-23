@@ -18,7 +18,10 @@ const [{ partners, error }, coming] = await Promise.all([
     // Extra: without it the page still lists every community.
     getEventsFeed().then(
         (feed) => [...feed.events.happening, ...feed.allUpcomingEvents],
-        () => [] as EventFromDB[],
+        (err) => {
+            console.error('Communities: upcoming events did not load', err);
+            return [] as EventFromDB[];
+        },
     ),
 ]);
 

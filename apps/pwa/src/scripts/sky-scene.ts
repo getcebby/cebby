@@ -64,8 +64,10 @@ export function mountSky(el: HTMLElement): SkyScene {
                 moonEl?.setAttribute('d', moonPath(phase, 26));
             }
             if (vars['--stars'] !== '0.000') drawStars(state.sidereal);
-            // The browser's own bar takes the colour of the top of the sky.
+            // The browser's own bar takes the colour of the top of the sky: Android
+            // reads the meta tag, and iOS the page's background (Layout.astro).
             themeColor.forEach((m) => (m.content = vars['--sky-0']));
+            document.documentElement.style.setProperty('--sky-top', vars['--sky-0']);
         },
     };
 

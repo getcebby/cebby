@@ -81,7 +81,8 @@ export function groupEventsByPeriod(events: EventFromDB[], timezone = 'Asia/Mani
         const eventStart = getDateInTimezone(new Date(event.start_time), timezone);
         const eventEnd = event.end_time
             ? getDateInTimezone(new Date(event.end_time), timezone)
-            : getDateInTimezone(new Date(eventStart.getTime() + 4 * 60 * 60 * 1000), timezone);
+            : // Already in local time: converting again added 8 hours on a UTC server.
+              new Date(eventStart.getTime() + 4 * 60 * 60 * 1000);
 
         if (eventStart <= now && now <= eventEnd) {
             buckets.happening.push(event);

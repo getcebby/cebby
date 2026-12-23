@@ -4,7 +4,7 @@ import type { APIRoute } from 'astro';
 import type { Event } from '@service/core/supabase/shared/types';
 import type { ICalEventData } from 'ical-generator';
 import { addHours } from 'date-fns';
-import icalendar from 'ical-generator';
+import icalendar, { ICalEventStatus } from 'ical-generator';
 import { supabase } from '../../lib/supabase';
 import { dedupeEvents } from '../../utils/events';
 
@@ -35,6 +35,9 @@ export const GET: APIRoute = async ({ request }) => {
         const endDate = event.end_time ? new Date(event.end_time) : addHours(startDate, 4);
 
         return {
+            // The same on every fetch, so calendars update the event they already have.
+            id: `event-${event.id}@getcebby.com`,
+            status: event.status === 'cancelled' ? ICalEventStatus.CANCELLED : undefined,
             start: startDate,
             end: endDate,
             summary: event.name || 'No name provided - Cebby Event',

@@ -55,3 +55,10 @@ describe('agendaEvents', () => {
         expect(ids([live(1, wed), off])).toEqual([1, 2]);
     });
 });
+
+it('leaves cancelled events out of the homepage', () => {
+    const on = { id: 1, start_time: '2026-12-29T05:00:00Z', status: 'published' } as unknown as EventFromDB;
+    const off = { id: 2, start_time: '2026-12-28T05:00:00Z', status: 'cancelled' } as unknown as EventFromDB;
+    const feed = { events: { happening: [{ ...off, id: 3 }] }, allUpcomingEvents: [off, on] } as never;
+    expect(journeyEvents(feed).map((event) => event.id)).toEqual([1]);
+});
