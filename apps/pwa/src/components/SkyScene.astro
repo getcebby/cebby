@@ -1,0 +1,228 @@
+---
+/**
+ * The sky and skyline for one moment in Cebu. Fills its positioned parent.
+ *
+ * The server draws the whole scene, so it is right before any script runs.
+ * scripts/sky-scene.ts then adds stars and keeps it current. Every moving part
+ * reads a CSS variable set by `sceneVars`, and nothing moves by itself.
+ */
+import { moonPath, sceneAt } from '../lib/sky';
+import { sceneVars } from '../lib/sky-vars';
+import { skyline } from '../lib/skyline';
+
+interface Props {
+    /** The moment to show. Leave out for "now", which the browser keeps current. */
+    at?: string | Date;
+    class?: string;
+}
+
+const { at, class: className } = Astro.props;
+const moment = at ? new Date(at).getTime() : Date.now();
+const scene = sceneAt(moment);
+const { hills, city, bridge } = skyline;
+// The drawing keeps its scale on wide screens, so the hills and city repeat to
+// both sides. Every other copy is mirrored, which makes the edges line up.
+const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 'translate(-3200)'];
+---
+
+<div
+    class:list={['sky', className]}
+    data-sky={at ? 'fixed' : 'now'}
+    data-sky-moment={moment}
+    style={sceneVars(scene)}
+    aria-hidden="true"
+>
+    <canvas class="sky-stars"></canvas>
+    <div class="sky-body sky-sun-glow"></div>
+    <div class="sky-body sky-sun"></div>
+    <svg class="sky-body sky-moon" viewBox="-30 -30 60 60">
+        <circle r="26" fill="#fff" opacity="0.16"></circle>
+        <path d={moonPath(scene.moon.phase, 26)} fill="#fdf6e3" data-moon></path>
+    </svg>
+
+    <svg class="sky-land sky-hills" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+        <path id="sky-hills" d={hills} fill="var(--land-far)"></path>
+        {tiles.map((t) => <use href="#sky-hills" transform={t} />)}
+    </svg>
+    <svg class="sky-land sky-city" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+        <g id="sky-city">
+            <g id="sky-city-tile">
+                <path d={city.towers} fill="var(--land-mid)"></path>
+                {city.windows.map((d, i) => <path d={d} class={`sky-lit sky-lit-${i}`} />)}
+            </g>
+            {tiles.map((t) => <use href="#sky-city-tile" transform={t} />)}
+        </g>
+    </svg>
+    <svg class="sky-land sky-bridge" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+        <g id="sky-bridge">
+            <path d={bridge.cables} class="sky-cables"></path>
+            <path d={bridge.solid} fill="var(--land-near)"></path>
+            <path d={bridge.lamps} class="sky-lit sky-lit-0"></path>
+        </g>
+    </svg>
+
+    <div class="sky-water">
+        <div class="sky-ripple">
+            <svg class="sky-land sky-mirror" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
+                <use href="#sky-city"></use>
+                <use href="#sky-bridge"></use>
+            </svg>
+        </div>
+        <div class="sky-glint sky-glint-sun"></div>
+        <div class="sky-glint sky-glint-moon"></div>
+    </div>
+</div>
+
+<style>
+    .sky {
+        --land-height: clamp(132px, 18vh, 210px);
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        container-type: size;
+        pointer-events: none;
+        contain: strict;
+        background: linear-gradient(to bottom, var(--sky-0) 0%, var(--sky-1) 54%, var(--sky-2) 69%, var(--sky-3) 78%);
+    }
+    @media (min-width: 900px) {
+        .sky {
+            --land-height: clamp(150px, 27vh, 300px);
+        }
+    }
+    .sky-stars {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 78%;
+        /* --clear lets the homepage dim the stars behind text. */
+        opacity: calc(var(--stars) * var(--clear, 1));
+    }
+    /* Placed from the scene's top left, so moving one is a transform only. */
+    .sky-body {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: var(--size);
+        height: var(--size);
+        margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+        transform: translate3d(calc(var(--x) * 1cqw), calc(var(--y) * 1cqh), 0) rotate(var(--tilt, 0deg));
+    }
+    .sky-sun-glow,
+    .sky-sun {
+        --x: var(--sun-x);
+        --y: var(--sun-y);
+        border-radius: 50%;
+    }
+    .sky-sun-glow {
+        --size: max(90cqmin, 420px);
+        background: radial-gradient(
+            closest-side,
+            var(--sun-glow),
+            color-mix(in srgb, var(--sun-glow) 48%, transparent) 26%,
+            color-mix(in srgb, var(--sun-glow) 14%, transparent) 60%,
+            transparent
+        );
+        opacity: var(--sun-glow-strength);
+    }
+    .sky-sun {
+        --size: clamp(34px, 7cqmin, 62px);
+        background: var(--sun-disc);
+        box-shadow: 0 0 34px 6px var(--sun-glow);
+    }
+    .sky-moon {
+        --size: clamp(34px, 8cqmin, 68px);
+        --x: var(--moon-x);
+        --y: var(--moon-y);
+        --tilt: var(--moon-tilt);
+        overflow: visible;
+        opacity: var(--moon-light);
+        filter: drop-shadow(0 0 14px rgb(255 246 220 / 0.45));
+    }
+    .sky-land {
+        position: absolute;
+        left: calc(50% - var(--land-height) * 800 / 260);
+        bottom: 22%;
+        width: calc(var(--land-height) * 1600 / 260);
+        height: var(--land-height);
+        overflow: visible;
+    }
+    /* A small sideways drift as the visitor travels gives the layers depth. */
+    .sky-hills {
+        transform: translate3d(calc(var(--drift, 0) * -0.5cqw), 0, 0);
+    }
+    .sky-city {
+        transform: translate3d(calc(var(--drift, 0) * -1.2cqw), 0, 0);
+    }
+    .sky-bridge {
+        transform: translate3d(calc(var(--drift, 0) * -2.6cqw), 0, 0);
+    }
+
+    .sky-lit {
+        fill: #ffd68a;
+    }
+    .sky-lit-2 {
+        fill: #fff1cf;
+    }
+    /* Each set comes on over its own quarter of dusk. */
+    .sky-lit-0 {
+        opacity: clamp(0, var(--night) * 4, 1);
+    }
+    .sky-lit-1 {
+        opacity: clamp(0, var(--night) * 4 - 1, 1);
+    }
+    .sky-lit-2 {
+        opacity: clamp(0, var(--night) * 4 - 2, 1);
+    }
+    .sky-lit-3 {
+        opacity: clamp(0, var(--night) * 4 - 3, 1);
+    }
+    .sky-cables {
+        fill: none;
+        stroke: color-mix(in srgb, #e9d5ff calc(var(--night) * 62%), var(--land-near));
+        stroke-width: 0.8;
+    }
+
+    .sky-water {
+        position: absolute;
+        inset: 78% 0 0;
+        overflow: hidden;
+        background: linear-gradient(to bottom, var(--water-0), var(--water-1) 72%);
+    }
+    .sky-mirror {
+        bottom: auto;
+        top: 0;
+        transform: scaleY(-1);
+    }
+    .sky-ripple {
+        position: absolute;
+        inset: 0;
+        opacity: 0.4;
+        /* Ripples: thin gaps across the reflection. */
+        -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5px);
+        mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5px);
+    }
+    .sky-glint {
+        position: absolute;
+        top: 0;
+        left: -60px;
+        width: 120px;
+        height: 100%;
+        transform: translate3d(calc(var(--x) * 1cqw), 0, 0);
+        -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 6px);
+        mask-image: repeating-linear-gradient(to bottom, #000 0 2px, transparent 2px 6px);
+    }
+    .sky-glint-sun {
+        --x: var(--sun-x);
+        background: radial-gradient(closest-side at 50% 0, var(--sun-glow), transparent);
+        opacity: var(--sun-glint);
+    }
+    .sky-glint-moon {
+        --x: var(--moon-x);
+        background: radial-gradient(closest-side at 50% 0, rgb(255 246 220 / 0.8), transparent);
+        opacity: var(--moon-glint);
+    }
+</style>
+
+<script>
+    import '../scripts/sky-scene';
+</script>

@@ -242,7 +242,7 @@ const { title = 'cebby', showFooter = false } = Astro.props;
         <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin="anonymous" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
         <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Caveat:wght@700&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Caveat:wght@700&family=Mona+Sans:wdth,wght@75..125,600..800&display=swap"
             rel="stylesheet"
         />
 
@@ -256,6 +256,10 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                     'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
                     Arial, sans-serif;
                 --font-display: 'Caveat', cursive;
+                /* Headings that sit on the sky. Variable width, so a long event
+                   title can be narrow and a short one wide. */
+                --font-sky: 'Mona Sans', 'Inter', system-ui, sans-serif;
+                --sky-text-shadow: 0 1px 2px rgb(8 12 40 / 0.28), 0 2px 22px rgb(8 12 40 / 0.4);
                 --sat: env(safe-area-inset-top);
                 --sar: env(safe-area-inset-right);
                 --sab: env(safe-area-inset-bottom);

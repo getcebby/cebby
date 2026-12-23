@@ -1,74 +1,98 @@
 ---
+import { Image } from 'astro:assets';
 import Layout from '../layouts/Layout.astro';
+import BottomTabDock from '../components/BottomTabDock.astro';
 import EventCard from '../components/EventCard.astro';
 import SEO from '../components/SEO.astro';
+import SkyScene from '../components/SkyScene.astro';
 import { supabase } from '../lib/supabase';
 import type { EventFromDB } from '../types/database';
+import { resolveVenue } from '../data/venues';
+import { getCanonicalSource, getOrganizers } from '../lib/event-attribution';
+import { getEventTrustSignal, getSourceDomain, getTrustPillClass } from '../lib/event-trust';
+import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
 import { getPartnerCards } from '../lib/partners';
-
 import { jsonForScript } from '../lib/safe-html';
+import { dayNumber, daylightNote, isParolSeason, waitLabel } from '../lib/sky';
+
 // Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
-// Homepage is identical across users; saves/RSVPs are client-side only.
-Astro.response.headers.set(
-    'Cache-Control',
-    'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
-);
+// Homepage is identical across users; the sky corrects itself in the browser.
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
 
 // Partner communities first, most recently active first, so the strip
 // reflects who's running events now rather than the alphabet.
 const { partners } = await getPartnerCards(supabase, { limit: 12, order: 'featured' });
 
-// Live event data for the hero — proves the product is active.
-// Prefer upcoming; if none, fall back to most-recent so the page never feels dead.
-const now = new Date();
-const horizonEnd = new Date();
-horizonEnd.setDate(now.getDate() + 30);
-const recentStart = new Date();
-recentStart.setDate(now.getDate() - 30);
+let feed: EventsFeed | null = null;
+try {
+    feed = await getEventsFeed();
+} catch (err) {
+    console.error('Error fetching events for the homepage:', err);
+    // Don't let a failed load sit in the edge cache as a quiet week.
+    Astro.response.headers.set('Cache-Control', 'no-store');
+}
 
-// Pulls organizers + source_links so cards can show "Presented by …" and the
-// detail page (when navigated via VT) hydrates with the multi-source data.
-// FK-name disambiguation required for both joins: events has two paths to
-// accounts (direct FK + via event_organizers) and two paths to
-// event_source_links (one-to-many via event_id + many-to-one via
-// primary_source_link_id back-reference).
-const EVENT_LIST_SELECT =
-    '*,organizers:event_organizers(role,position,accounts(*,organizations(id,name,verified_at,accounts(account_id,name,is_verified,ingest_kind)))),source_links:event_source_links!event_source_links_event_id_fkey(id,source,source_id,url,ingest_kind,scraped_at)';
+const MAX_STOPS = 12;
+const now = Date.now();
+const happening = feed?.events.happening ?? [];
+const upcoming = feed?.allUpcomingEvents ?? [];
+const ahead = [...happening, ...upcoming];
+const recent = feed?.events.recent.slice(0, 2) ?? [];
 
-const { data: upcomingEvents } = (await supabase
-    .from('events')
-    .select(EVENT_LIST_SELECT)
-    .neq('status', 'hidden')
-    .gte('start_time', now.toISOString())
-    .lte('start_time', horizonEnd.toISOString())
-    .order('start_time', { ascending: true })
-    .limit(20)) as { data: EventFromDB[] | null; error: any };
+const longDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+});
+const shortDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
+const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
 
-const { data: recentEvents } = (await supabase
-    .from('events')
-    .select(EVENT_LIST_SELECT)
-    .neq('status', 'hidden')
-    .gte('start_time', recentStart.toISOString())
-    .lt('start_time', now.toISOString())
-    .order('start_time', { ascending: false })
-    .limit(5)) as { data: EventFromDB[] | null; error: any };
+/** Short titles get wide letters and long ones narrow, so both fill the line. */
+function titleFit(name: string) {
+    if (name.length <= 22) return 'fit-short';
+    if (name.length <= 46) return 'fit-medium';
+    return 'fit-long';
+}
 
-const upcomingCount = upcomingEvents?.length ?? 0;
-const recentCount = recentEvents?.length ?? 0;
-const hasUpcoming = upcomingCount > 0;
+function placeName(event: EventFromDB) {
+    if (!event.location) return null;
+    return resolveVenue(event.location)?.name ?? event.location.split(',')[0].trim();
+}
 
-// Prefer featured upcoming events for the hero, otherwise first upcoming or recent
-const featuredUpcoming = upcomingEvents?.filter(e => e.is_featured && e.status === 'published');
-const heroEvent = (featuredUpcoming && featuredUpcoming.length > 0)
-    ? featuredUpcoming[0]
-    : hasUpcoming
-        ? upcomingEvents![0]
-        : (recentEvents?.[0] ?? null);
-const heroEventLabel = (featuredUpcoming && featuredUpcoming.length > 0)
-    ? 'Featured'
-    : hasUpcoming
-        ? 'Up next'
-        : 'Most recent';
+const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
+    const live = i < happening.length;
+    const moment = live ? now : new Date(event.start_time).getTime();
+    const previous = i === 0 ? now : Math.max(now, new Date(list[i - 1].start_time).getTime());
+    const organizers = getOrganizers(event);
+    const canonical = getCanonicalSource(event);
+    return {
+        event,
+        live,
+        moment,
+        day: String(dayNumber(moment)),
+        href: `/events/${event.slug || event.id}`,
+        wait: waitLabel(previous, moment),
+        when: live ? 'Happening now' : `${longDate.format(moment)}, ${clock.format(moment)}`,
+        place: placeName(event),
+        organizer: organizers[0]?.name ?? null,
+        others: organizers.length - 1,
+        source: getSourceDomain(canonical) ?? canonical?.display_name ?? null,
+        trust: getEventTrustSignal(event),
+        light: live ? null : daylightNote(event.start_time, event.end_time),
+    };
+});
+const more = ahead.length - stops.length;
+
+// One mark per day, pointing at that day's first event.
+const today = String(dayNumber(now));
+const marks = [
+    { day: today, id: 'now', label: 'Now' },
+    ...stops
+        .filter((s, i) => s.day !== today && stops.findIndex((o) => o.day === s.day) === i)
+        .map((s) => ({ day: s.day, id: `event-${s.event.id}`, label: shortDate.format(s.moment) })),
+];
+const parols = isParolSeason(now);
 
 const metaDescription =
     'Cebu tech events with sources you can verify. Cebby aggregates meetups, workshops, conferences, and hackathons from Luma, Eventbrite, Meetup, and Facebook into one calm feed.';
@@ -105,10 +129,7 @@ const organizationJsonLd = {
         '@type': 'ImageObject',
         url: 'https://www.getcebby.com/icons/icon-512x512.png',
     },
-    sameAs: [
-        'https://github.com/getcebby/cebby',
-        'https://getcebby.notion.site',
-    ],
+    sameAs: ['https://github.com/getcebby/cebby', 'https://getcebby.notion.site'],
     description: 'Cebu tech events aggregator with verified sources',
 };
 
@@ -154,248 +175,671 @@ const faqPageJsonLd = {
         <script is:inline type="application/ld+json" set:html={jsonForScript(faqPageJsonLd)} />
     </Fragment>
 
-    <main class="mx-auto max-w-3xl space-y-10 px-5 pb-20 pt-2">
-        {/* Hero — wordmark is the logo */}
-        <section class="mt-12 text-center sm:mt-20">
-            <a
-                href="/events"
-                class="entrance-pop press-sm wordmark-link inline-block leading-none"
-                aria-label="cebby — browse events"
-            >
-                <span class="wordmark text-7xl text-purple-600 lowercase sm:text-8xl" aria-hidden="true">
-                    <span class="wordmark-letter">c</span><span class="wordmark-letter">e</span><span class="wordmark-letter">b</span><span class="wordmark-letter">b</span><span class="wordmark-letter">y</span>
-                </span>
+    <div class="journey" data-sky-journey>
+        <div class="journey-sky"><SkyScene /></div>
+
+        <header class="journey-bar">
+            <a href="/events" class="press-sm wordmark-link leading-none" aria-label="cebby — browse events">
+                <span class="wordmark text-4xl lowercase text-white sm:text-5xl" aria-hidden="true">cebby</span>
             </a>
-            <h1 class="mt-4 text-lg font-medium text-gray-500 sm:text-xl">Cebu tech events you can verify</h1>
-            <p class="mx-auto mb-7 mt-2 max-w-xl text-sm text-gray-500">Sources shown. Checked often. No algorithm.</p>
-
-            {/* Primary CTA + quiet secondary */}
-            <div class="mb-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                <a href="/events" class="entrance-rise press-sm btn-primary-tactile" style="animation-delay: 200ms">
-                    Browse events <span aria-hidden="true">→</span>
-                </a>
-                <a
-                    href="/calendar"
-                    class="entrance-rise press-sm group inline-flex items-center gap-1.5 text-sm font-semibold text-gray-600 transition-colors duration-200 hover:text-purple-700"
-                    style="animation-delay: 280ms"
-                >
-                    or set it on your calendar
-                    <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 14 14"
-                        fill="none"
-                        class="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:group-hover:translate-x-0"
-                    >
-                        <path
-                            d="M3 7h8M7 3l4 4-4 4"
-                            stroke="currentColor"
-                            stroke-width="1.75"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"></path>
-                    </svg>
-                </a>
+            <div class="journey-clock" aria-hidden="true">
+                <span data-clock-time>{clock.format(now)}</span>
+                <span data-clock-date>{shortDate.format(now)}</span>
             </div>
+            <a href="/search" class="press-sm journey-search" aria-label="Search">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                    <path
+                        d="M8 14a6 6 0 100-12 6 6 0 000 12zM16 16l-3.5-3.5"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                        stroke-linecap="round"></path>
+                </svg>
+            </a>
+        </header>
 
-            {/* Live activity stat — proves the product is active */}
-            <div
-                class="entrance-rise inline-flex items-center gap-2 rounded-full bg-white/70 px-4 py-1.5 text-xs font-semibold text-gray-600 shadow-soft-1"
-                style="animation-delay: 360ms"
-            >
-                <span class="relative flex h-2 w-2">
-                    <span
-                        class:list={[
-                            'absolute inline-flex h-full w-full animate-ping rounded-full opacity-60',
-                            hasUpcoming ? 'bg-emerald-400' : 'bg-amber-400',
-                        ]}></span>
-                    <span
-                        class:list={[
-                            'relative inline-flex h-2 w-2 rounded-full',
-                            hasUpcoming ? 'bg-emerald-500' : 'bg-amber-500',
-                        ]}></span>
-                </span>
-                {
-                    hasUpcoming ? (
-                        <span>
-                            <span class="font-extrabold text-gray-900">{upcomingCount}</span>{' '}
-                            {upcomingCount === 1 ? 'event' : 'events'} in the next 30 days
-                        </span>
-                    ) : recentCount > 0 ? (
-                        <span>
-                            Quiet week — last <span class="font-extrabold text-gray-900">{recentCount}</span> events in
-                            the past 30 days
-                        </span>
-                    ) : (
-                        <span>Quiet week — subscribe to catch the next event</span>
-                    )
-                }
-            </div>
-            <p class="mt-3 text-xs text-gray-500">Refreshed every few hours.</p>
-        </section>
-
-        {/* Hero peek — most relevant single event, real product proof */}
         {
-            heroEvent && (
-                <section class="home-section-in" style="animation-delay: 440ms">
-                    <div class="mb-3 flex items-baseline justify-between">
-                        <span class="text-[10px] font-bold uppercase tracking-widest text-gray-500">
-                            {heroEventLabel}
-                        </span>
-                        <a
-                            href="/events"
-                            class="arrow-nudge text-xs font-semibold text-purple-700 hover:text-purple-900"
-                        >
-                            See all <span aria-hidden="true">→</span>
+            marks.length > 2 && (
+                <nav class:list={['journey-marks', parols && 'is-parol']} aria-label="Jump to a date">
+                    {marks.map((m) => (
+                        <a href={`#${m.id}`} data-mark={m.day}>
+                            <span>{m.label}</span>
+                            <svg viewBox="0 0 24 30" width="20" height="25" aria-hidden="true">
+                                {parols ? (
+                                    <>
+                                        <path class="tail" d="M7 19l-2 9M17 19l2 9" />
+                                        <path
+                                            class="lamp"
+                                            d="M12 1l3.1 7 7.4.7-5.6 5 1.7 7.4L12 17.2 5.4 21.1l1.7-7.4-5.6-5L8.9 8z"
+                                        />
+                                    </>
+                                ) : (
+                                    <circle class="lamp" cx="12" cy="12" r="6" />
+                                )}
+                            </svg>
                         </a>
-                    </div>
-                    <EventCard event={heroEvent} variant={hasUpcoming ? 'upcoming' : 'recent'} priority={true} />
-                </section>
+                    ))}
+                </nav>
             )
         }
 
-        {
-            /* Value props — single card on mobile, three columns on desktop. The
-            grouped card on mobile reads as one unit (less stop-and-start scroll). */
-        }
-        <section
-            class="home-section-in lift-hover card-tactile divide-y divide-gray-100 p-1.5 sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:p-2"
-            style="animation-delay: 520ms"
-        >
-            <div class="p-4">
-                <div class="mb-1 text-[10px] font-bold uppercase tracking-widest text-gray-500">Aggregated</div>
-                <div class="mb-1 text-base font-extrabold text-gray-900">Sources stay visible</div>
-                <p class="text-sm text-gray-500">Luma, Eventbrite, Meetup, Facebook — linked so you can check.</p>
-            </div>
-            <div class="p-4">
-                <div class="mb-1 text-[10px] font-bold uppercase tracking-widest text-gray-500">Curated</div>
-                <div class="mb-1 text-base font-extrabold text-gray-900">Trust is labeled</div>
-                <p class="text-sm text-gray-500">Cebby partner, trusted organizer, imported, community source, or needs review — visible on the card.</p>
-            </div>
-            <div class="p-4">
-                <div class="mb-1 text-[10px] font-bold uppercase tracking-widest text-gray-500">Passive</div>
-                <div class="mb-1 text-base font-extrabold text-gray-900">Subscribe once. Forget.</div>
-                <p class="text-sm text-gray-500">All events flow into your calendar — no app to remember to open.</p>
-            </div>
-        </section>
+        <main>
+            <section class="stop stop-now" id="now" data-moment="now" data-day={today}>
+                <div class="stop-inner hero">
+                    <h1>{stops.length > 0 ? "See what's coming in Cebu tech" : 'A quiet sky over Cebu tech'}</h1>
+                    <p>
+                        {
+                            stops.length > 0
+                                ? `${ahead.length} ${ahead.length === 1 ? 'event is' : 'events are'} ahead. Scroll to travel to each one, under the sky it will have.`
+                                : feed
+                                  ? 'Nothing is announced right now. Get the calendar and the next event will find you.'
+                                  : "We couldn't load events just now. Refresh the page to try again."
+                        }
+                    </p>
+                    <div class="stop-actions">
+                        <a href="/events" class="press-sm sky-button">See the list</a>
+                        <a href="/calendar" class="press-sm sky-button sky-button-quiet">Add to your calendar</a>
+                    </div>
+                </div>
+            </section>
 
-        {/* Partners */}
-        {
-            partners.length > 0 && (
-                <section class="home-section-in" style="animation-delay: 600ms">
-                    <header class="mb-4">
-                        <div class="flex items-baseline justify-between">
-                            <h2 class="text-xl font-bold text-gray-900">Communities</h2>
-                            <a
-                                href="/partners"
-                                class="arrow-nudge text-sm font-semibold text-purple-700 hover:text-purple-900"
-                            >
-                                See all <span aria-hidden="true">→</span>
-                            </a>
-                        </div>
-                        <p class="mt-1 text-sm text-gray-500">
-                            Cebu tech communities whose events flow into the feed.
-                        </p>
-                    </header>
-                    <div class="card-tactile p-5">
-                        <div class="grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-6">
-                            {partners.map((p) => (
-                                <a
-                                    href={p.href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="group flex flex-col items-center gap-2"
-                                >
-                                    {p.primary_photo ? (
-                                        <img
-                                            src={p.primary_photo}
-                                            alt={p.name}
-                                            loading="lazy"
-                                            class="h-14 w-14 rounded-2xl object-cover shadow-soft-1 transition-transform duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100"
-                                        />
-                                    ) : (
-                                        <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-50 text-lg font-extrabold text-purple-600 shadow-soft-1 transition-transform duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100">
-                                            {p.name.charAt(0)}
+            {
+                stops.map((s, i) => (
+                    <>
+                        {s.wait && (
+                            <div class="wait" aria-hidden="true">
+                                <p>{s.wait}</p>
+                            </div>
+                        )}
+                        <article
+                            class="stop"
+                            id={`event-${s.event.id}`}
+                            data-moment={s.live ? 'now' : s.moment}
+                            data-day={s.day}
+                        >
+                            <div class:list={['stop-inner', s.event.cover_photo && 'has-cover']}>
+                                {s.event.cover_photo && (
+                                    <a href={s.href} class="press cover" tabindex="-1" aria-hidden="true">
+                                        <div class="cover-clip" data-vt-name={`event-cover-${s.event.id}`}>
+                                            <Image
+                                                src={s.event.cover_photo}
+                                                alt=""
+                                                width={1000}
+                                                height={563}
+                                                loading={i === 0 ? 'eager' : 'lazy'}
+                                            />
                                         </div>
-                                    )}
-                                    <div class="line-clamp-2 text-center text-[11px] font-semibold leading-tight text-gray-700 transition-colors duration-200 group-hover:text-purple-700">
-                                        {p.name}
+                                    </a>
+                                )}
+                                <div class="stop-text">
+                                    <p class="when">
+                                        <time datetime={s.event.start_time}>{s.when}</time>
+                                    </p>
+                                    <h2 class={titleFit(s.event.name)}>
+                                        <a href={s.href} data-astro-prefetch="tap">
+                                            {s.event.name}
+                                        </a>
+                                    </h2>
+                                    <p class="where">
+                                        {s.place && <strong>{s.place}</strong>}
+                                        {s.organizer && (
+                                            <span>
+                                                {s.place ? 'with ' : ''}
+                                                {s.organizer}
+                                                {s.others > 0 && ` and ${s.others} more`}
+                                            </span>
+                                        )}
+                                    </p>
+                                    {s.light && <p class="light">{s.light}</p>}
+                                    <div class="stop-actions">
+                                        <a href={s.href} class="press-sm sky-button" data-astro-prefetch="tap">
+                                            See details<span class="sr-only"> for {s.event.name}</span>
+                                        </a>
+                                        <span class={getTrustPillClass(s.trust)}>{s.trust.label}</span>
+                                        {s.source && <span class="source">via {s.source}</span>}
                                     </div>
-                                    {p.is_partner && (
-                                        <span class="proof-chip proof-chip-violet" title="Cebby partner">Partner</span>
-                                    )}
-                                </a>
+                                </div>
+                            </div>
+                        </article>
+                    </>
+                ))
+            }
+            <div class="journey-end"></div>
+        </main>
+    </div>
+
+    <div class="ground">
+        <div class="mx-auto max-w-3xl space-y-12 px-5 pb-32 pt-12 sm:pt-16">
+            <section class="ground-lead">
+                <h2>
+                    {
+                        stops.length === 0
+                            ? "We're watching for the next one"
+                            : more > 0
+                              ? `${more} more on the list`
+                              : "That's everything announced so far"
+                    }
+                </h2>
+                <p>
+                    We check Luma, Eventbrite, Meetup and Facebook every few hours. Subscribe once and new events land
+                    in your own calendar.
+                </p>
+                <div class="mt-6 flex flex-wrap items-center gap-4">
+                    <a href="/calendar" class="press-sm btn-primary-tactile !px-5 !py-3 !text-sm"
+                        >Subscribe to the calendar</a
+                    >
+                    <a href="/events" class="press-sm text-sm font-semibold text-gray-700 hover:text-purple-700"
+                        >See the list</a
+                    >
+                </div>
+            </section>
+
+            {
+                stops.length === 0 && recent.length > 0 && (
+                    <section>
+                        <h2 class="mb-4 text-xl font-bold text-gray-900">Just wrapped</h2>
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            {recent.map((event) => (
+                                <EventCard event={event} variant="recent" />
                             ))}
                         </div>
-                    </div>
-                </section>
-            )
-        }
+                    </section>
+                )
+            }
 
-        {/* FAQ */}
-        <section class="home-section-in" style="animation-delay: 680ms">
-            <h2 class="mb-4 text-xl font-bold text-gray-900">Frequently asked</h2>
-            <div class="space-y-3">
-                {
-                    faqs.map((faq) => (
-                        <details class="card-tactile group p-5">
-                            <summary class="cursor-pointer list-none text-base font-extrabold text-gray-900 transition-colors duration-200 hover:text-purple-700">
-                                <span class="flex items-center justify-between gap-4">
-                                    {faq.q}
-                                    <svg
-                                        width="18"
-                                        height="18"
-                                        viewBox="0 0 18 18"
-                                        fill="none"
-                                        class="flex-shrink-0 text-gray-400 transition-transform duration-200 group-hover:text-purple-500 group-open:rotate-180"
+            {/* Partners */}
+            {
+                partners.length > 0 && (
+                    <section>
+                        <header class="mb-4">
+                            <div class="flex items-baseline justify-between">
+                                <h2 class="text-xl font-bold text-gray-900">Communities</h2>
+                                <a
+                                    href="/partners"
+                                    class="arrow-nudge text-sm font-semibold text-purple-700 hover:text-purple-900"
+                                >
+                                    See all <span aria-hidden="true">→</span>
+                                </a>
+                            </div>
+                            <p class="mt-1 text-sm text-gray-500">
+                                Cebu tech communities whose events flow into the feed.
+                            </p>
+                        </header>
+                        <div class="card-tactile p-5">
+                            <div class="grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-6">
+                                {partners.map((p) => (
+                                    <a
+                                        href={p.href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="group flex flex-col items-center gap-2"
                                     >
-                                        <path
-                                            d="M4 7l5 5 5-5"
-                                            stroke="currentColor"
-                                            stroke-width="1.75"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                        />
-                                    </svg>
-                                </span>
-                            </summary>
-                            <p class="mt-3 text-sm text-gray-600">{faq.a}</p>
-                        </details>
-                    ))
-                }
-            </div>
-        </section>
+                                        {p.primary_photo ? (
+                                            <img
+                                                src={p.primary_photo}
+                                                alt={p.name}
+                                                loading="lazy"
+                                                class="h-14 w-14 rounded-2xl object-cover shadow-soft-1 transition-transform duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100"
+                                            />
+                                        ) : (
+                                            <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-50 text-lg font-extrabold text-purple-600 shadow-soft-1 transition-transform duration-200 group-hover:scale-110 motion-reduce:group-hover:scale-100">
+                                                {p.name.charAt(0)}
+                                            </div>
+                                        )}
+                                        <div class="line-clamp-2 text-center text-[11px] font-semibold leading-tight text-gray-700 transition-colors duration-200 group-hover:text-purple-700">
+                                            {p.name}
+                                        </div>
+                                        {p.is_partner && (
+                                            <span class="proof-chip proof-chip-violet" title="Cebby partner">
+                                                Partner
+                                            </span>
+                                        )}
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+                )
+            }
 
-        {/* Bottom CTA */}
-        <section class="home-section-in text-center" style="animation-delay: 760ms">
-            <div class="card-tactile p-8">
-                <h2 class="mb-2 text-xl font-extrabold text-gray-900">Ready to stop platform-hopping?</h2>
-                <p class="mb-5 text-sm text-gray-500">Open Cebby once, scan the week, leave. That's the whole point.</p>
-                <a href="/events" class="press-sm btn-primary-tactile inline-flex">
-                    Browse events <span aria-hidden="true">→</span>
-                </a>
-            </div>
-        </section>
-    </main>
+            {/* FAQ */}
+            <section>
+                <h2 class="mb-4 text-xl font-bold text-gray-900">Frequently asked</h2>
+                <div class="space-y-3">
+                    {
+                        faqs.map((faq) => (
+                            <details class="card-tactile group p-5">
+                                <summary class="cursor-pointer list-none text-base font-extrabold text-gray-900 transition-colors duration-200 hover:text-purple-700">
+                                    <span class="flex items-center justify-between gap-4">
+                                        {faq.q}
+                                        <svg
+                                            width="18"
+                                            height="18"
+                                            viewBox="0 0 18 18"
+                                            fill="none"
+                                            class="flex-shrink-0 text-gray-400 transition-transform duration-200 group-hover:text-purple-500 group-open:rotate-180"
+                                        >
+                                            <path
+                                                d="M4 7l5 5 5-5"
+                                                stroke="currentColor"
+                                                stroke-width="1.75"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                            />
+                                        </svg>
+                                    </span>
+                                </summary>
+                                <p class="mt-3 text-sm text-gray-600">{faq.a}</p>
+                            </details>
+                        ))
+                    }
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <BottomTabDock active="none" />
 </Layout>
 
 <style>
-    .line-clamp-2 {
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+    .journey {
+        position: relative;
+        color: #fff;
+        /* The sky runs under the phone's status bar. */
+        margin-top: calc(-1 * env(safe-area-inset-top));
+    }
+    .journey-sky {
+        position: fixed;
+        inset: 0;
+        height: 100lvh;
+    }
+    .journey-bar {
+        position: fixed;
+        z-index: 20;
+        inset: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: calc(env(safe-area-inset-top) + 1rem) clamp(1.25rem, 4vw, 3.5rem) 0;
+    }
+    .journey-clock {
+        margin-left: auto;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+        text-shadow: var(--sky-text-shadow);
+    }
+    .journey-clock span {
+        display: block;
+    }
+    .journey-clock span:first-child {
+        font-size: 1.25rem;
+        font-weight: 700;
+    }
+    .journey-clock span:last-child {
+        font-size: 0.8125rem;
+        font-weight: 600;
+    }
+    .journey-search {
+        display: grid;
+        place-items: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 50%;
+        background: #fff;
+        color: #1c1b3a;
     }
 
-    @keyframes home-section-in {
-        0%   { transform: translateY(10px); opacity: 0; }
-        100% { transform: translateY(0); opacity: 1; }
+    /* Date marks, desktop only: a string of lanterns down the right edge. */
+    .journey-marks {
+        display: none;
     }
-    .home-section-in {
-        animation: home-section-in 360ms cubic-bezier(0.2, 0, 0, 1) backwards;
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .home-section-in {
-            animation: none;
+    @media (min-width: 1024px) and (min-height: 600px) {
+        .journey-marks {
+            position: fixed;
+            z-index: 20;
+            right: clamp(1.25rem, 3vw, 2.75rem);
+            top: 46%;
+            translate: 0 -50%;
+            display: flex;
+            flex-direction: column;
+            max-height: 66vh;
+        }
+        .journey-marks::before {
+            content: '';
+            position: absolute;
+            right: 9.5px;
+            top: 1rem;
+            bottom: 1rem;
+            width: 1px;
+            background: rgb(255 255 255 / 0.4);
+        }
+        .journey-marks a {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 0.7rem;
+            min-height: 2.25rem;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            text-shadow: var(--sky-text-shadow);
+        }
+        .journey-marks a span {
+            opacity: 0.86;
+        }
+        .journey-marks .lamp {
+            fill: #cfd3ee;
+            transition: fill 300ms;
+        }
+        .journey-marks .tail {
+            fill: none;
+            stroke: #cfd3ee;
+            stroke-width: 1.6;
+            stroke-linecap: round;
+            transition: stroke 300ms;
+        }
+        .journey-marks svg {
+            transition:
+                scale 300ms cubic-bezier(0.34, 1.56, 0.64, 1),
+                filter 300ms;
+        }
+        .journey-marks a:hover svg {
+            scale: 1.2;
+        }
+        .journey-marks a[data-active] span {
+            opacity: 1;
+            font-weight: 800;
+        }
+        .journey-marks a[data-active] svg {
+            scale: 1.4;
+            filter: drop-shadow(0 0 7px #ffcf6b);
+        }
+        .journey-marks a[data-active] .lamp {
+            fill: #ffd36e;
+        }
+        .journey-marks a[data-active] .tail {
+            stroke: #ffd36e;
         }
     }
+
+    /* A stop is one screen. Its content stays in the upper sky, clear of the
+       bright horizon and the city below it. */
+    .stop {
+        position: relative;
+        display: grid;
+        align-items: center;
+        min-height: 100svh;
+        padding: 5.75rem clamp(1.25rem, 6vw, 6rem) 27svh;
+    }
+    .stop-inner {
+        width: 100%;
+        max-width: 74rem;
+        margin-inline: auto;
+    }
+    .stop :is(h1, h2, p) {
+        text-shadow: var(--sky-text-shadow);
+        text-wrap: balance;
+    }
+    .hero h1 {
+        max-width: 11em;
+        font-family: var(--font-sky);
+        font-size: clamp(2.6rem, 7.2vw, 6.25rem);
+        font-weight: 800;
+        font-stretch: 112%;
+        line-height: 0.98;
+        letter-spacing: -0.025em;
+    }
+    .hero p {
+        max-width: 34rem;
+        margin-top: 1.4rem;
+        font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+        font-weight: 500;
+        line-height: 1.5;
+    }
+    .stop-inner.has-cover {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.25rem;
+    }
+    .cover {
+        display: block;
+    }
+    .cover-clip {
+        overflow: hidden;
+        aspect-ratio: 16 / 9;
+        border-radius: 20px;
+        box-shadow:
+            0 24px 60px -12px rgb(5 8 30 / 0.55),
+            0 0 0 1px rgb(255 255 255 / 0.14);
+    }
+    .cover img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    /* A cover with a transition name paints above plain siblings. */
+    .stop-text {
+        position: relative;
+        z-index: 1;
+    }
+    .stop :global(.proof-chip) {
+        background: #fff;
+    }
+    .when {
+        font-size: 1rem;
+        font-weight: 700;
+    }
+    .stop h2 {
+        font-family: var(--font-sky);
+        font-weight: 800;
+        line-height: 1.02;
+        letter-spacing: -0.02em;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 5;
+        overflow: hidden;
+        /* Room inside the clip for the shadow, taken back by the margin. */
+        padding: 0.5em;
+        margin: calc(0.4rem - 0.5em) -0.5em -0.5em;
+    }
+    .fit-short {
+        font-size: clamp(2.1rem, 5.4vw, 4.75rem);
+        font-stretch: 118%;
+    }
+    .fit-medium {
+        font-size: clamp(1.8rem, 4.2vw, 3.75rem);
+        font-stretch: 100%;
+    }
+    .fit-long {
+        font-size: clamp(1.55rem, 3.4vw, 3rem);
+        font-stretch: 80%;
+    }
+    .where {
+        margin-top: 0.7rem;
+        line-height: 1.4;
+    }
+    .where strong,
+    .where span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .where strong {
+        font-weight: 700;
+    }
+    .light {
+        margin-top: 0.55rem;
+        font-weight: 500;
+    }
+    .stop-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 1.25rem;
+    }
+    .hero .stop-actions {
+        margin-top: 2rem;
+    }
+    .source {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        text-shadow: var(--sky-text-shadow);
+    }
+    .sky-button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding: 0 1.35rem;
+        border-radius: 999px;
+        background: #fff;
+        color: #1c1b3a;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        transition:
+            transform 160ms cubic-bezier(0.2, 0, 0, 1),
+            background 160ms;
+    }
+    .sky-button:hover {
+        background: #f3e8ff;
+    }
+    .sky-button-quiet {
+        background: rgb(10 14 44 / 0.42);
+        color: #fff;
+        box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.6);
+    }
+    .sky-button-quiet:hover {
+        background: rgb(10 14 44 / 0.62);
+    }
+    .journey a:focus-visible {
+        outline: 3px solid #ffd36e;
+        outline-offset: 4px;
+        border-radius: 12px;
+    }
+
+    @media (min-width: 900px) {
+        .stop-inner.has-cover {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+            gap: clamp(2.5rem, 5vw, 5rem);
+            align-items: center;
+            padding-right: 5rem;
+        }
+        .has-cover .cover {
+            order: 2;
+        }
+        .stop-inner:not(.has-cover) .stop-text {
+            max-width: 56rem;
+        }
+        .where strong,
+        .where span {
+            white-space: normal;
+        }
+        .where,
+        .light {
+            font-size: 1.0625rem;
+        }
+        .when {
+            font-size: 1.1875rem;
+        }
+    }
+
+    /* Short phones: a shallower cover and no light note, so a stop still fits
+       on one screen below the logo. */
+    @media (max-width: 899px) and (max-height: 740px) {
+        .stop {
+            padding-top: 5.25rem;
+            padding-bottom: 20svh;
+        }
+        .cover-clip {
+            aspect-ratio: 5 / 2;
+        }
+        .stop-inner.has-cover {
+            gap: 0.9rem;
+        }
+        .light {
+            display: none;
+        }
+    }
+
+    /* The time between events. Mostly sky, which is the point. */
+    .wait {
+        display: grid;
+        place-items: center;
+        height: 90svh;
+        padding: 0 1.25rem 26svh;
+        text-align: center;
+    }
+    .wait p {
+        font-family: var(--font-sky);
+        font-size: clamp(1.9rem, 5vw, 4rem);
+        font-weight: 600;
+        font-stretch: 122%;
+        letter-spacing: -0.02em;
+        text-shadow: var(--sky-text-shadow);
+        text-wrap: balance;
+    }
+    .journey-end {
+        height: 30svh;
+    }
+
+    /* Content rises out of the city and fades into the upper sky, so text
+       never sits on the bright horizon. */
+    @supports (animation-timeline: view()) {
+        @media (prefers-reduced-motion: no-preference) {
+            .stop:not(.stop-now) .stop-inner,
+            .wait p {
+                animation: through-sky linear both;
+                animation-timeline: view();
+            }
+            .stop:not(.stop-now) .stop-inner {
+                animation-range: cover 12% cover 90%;
+            }
+            .wait p {
+                animation-range: cover 18% cover 88%;
+            }
+            @keyframes through-sky {
+                0% {
+                    opacity: 0;
+                    transform: translateY(5vh);
+                }
+                26%,
+                76% {
+                    opacity: 1;
+                    transform: none;
+                }
+                100% {
+                    opacity: 0;
+                    transform: translateY(-3vh);
+                }
+            }
+        }
+    }
+
+    .ground {
+        position: relative;
+        z-index: 30;
+        background: #fafaf9;
+        border-radius: 36px 36px 0 0;
+    }
+    .ground-lead h2 {
+        font-family: var(--font-sky);
+        font-size: clamp(1.75rem, 4.6vw, 3rem);
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        color: #1c1b3a;
+        text-wrap: balance;
+    }
+    .ground-lead p {
+        max-width: 36rem;
+        margin-top: 0.9rem;
+        color: #57534e;
+        line-height: 1.6;
+    }
 </style>
+
+<script>
+    import '../scripts/sky-journey';
+</script>
