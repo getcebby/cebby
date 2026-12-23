@@ -13,15 +13,15 @@
     aria-labelledby="feedback-title"
     aria-hidden="true"
 >
-    <div class="feedback-backdrop fixed inset-0 bg-stone-900/30 backdrop-blur-sm" data-feedback-close></div>
+    <div class="feedback-backdrop fixed inset-0 bg-[#070b1f]/60" data-feedback-close></div>
 
     <div class="feedback-panel card-tactile relative w-full max-w-md p-6">
         <div class="mb-4 flex items-start justify-between gap-3">
-            <h2 id="feedback-title" class="text-lg font-extrabold text-gray-900">Send feedback</h2>
+            <h2 id="feedback-title" class="feedback-title">Send feedback</h2>
             <button
                 type="button"
                 data-feedback-close
-                class="press-sm shadow-soft-1 -mr-1 -mt-1 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-white text-gray-500 transition-colors hover:text-purple-700"
+                class="press-sm -mr-2.5 -mt-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[#f3e8ff]"
                 aria-label="Close"
             >
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -31,42 +31,32 @@
             </button>
         </div>
 
-        <p id="feedback-description" class="mb-4 text-sm text-gray-500">
-            Spotted a bug, missing event, or have an idea? Tell us — we read every one.
+        <p id="feedback-description" class="soft mb-5">
+            Found a bug or a missing event? Have an idea? We read every message.
         </p>
 
         <form id="feedback-form" class="space-y-4">
             <input type="hidden" id="feedback-category" name="category" value="general" />
             <div id="feedback-kind" class="hidden"></div>
             <div>
-                <label
-                    for="feedback-message"
-                    class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600"
-                >
-                    What's on your mind
-                </label>
+                <label for="feedback-message" class="mb-1.5 block font-bold"> Your message </label>
                 <textarea
                     id="feedback-message"
                     name="message"
                     rows="4"
                     required
-                    class="feedback-input w-full resize-none px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400"
+                    class="feedback-input w-full resize-none px-4 py-3"
                     placeholder="Thoughts, suggestions, or what broke…"></textarea>
             </div>
             <div>
-                <label
-                    for="feedback-email"
-                    class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-600"
-                >
-                    Email <span class="font-normal normal-case text-gray-400"
-                        >(optional — only if you want a reply)</span
-                    >
+                <label for="feedback-email" class="mb-1.5 block font-bold">
+                    Email <span class="soft font-normal">if you want a reply</span>
                 </label>
                 <input
                     type="email"
                     id="feedback-email"
                     name="email"
-                    class="feedback-input w-full px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400"
+                    class="feedback-input w-full px-4 py-3"
                     placeholder="you@example.com"
                 />
             </div>
@@ -74,10 +64,8 @@
             <div id="feedback-status" class="hidden" aria-live="polite"></div>
 
             <div class="flex items-center justify-end gap-2 pt-1">
-                <button type="button" data-feedback-close class="press-sm chip-tactile chip-inactive !text-[13px]">
-                    Cancel
-                </button>
-                <button type="submit" id="feedback-submit" class="press-sm btn-primary-tactile">
+                <button type="button" data-feedback-close class="press-sm btn"> Cancel </button>
+                <button type="submit" id="feedback-submit" class="press-sm btn btn-main">
                     <span id="feedback-submit-label">Send</span>
                     <svg
                         id="feedback-spinner"
@@ -123,22 +111,26 @@
         transform: scale(1) translateY(0);
     }
 
+    .feedback-title {
+        font-family: var(--font-sky);
+        font-size: 1.5rem;
+        font-weight: 800;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+    }
+    /* 16px, or an iPhone zooms in when the field is tapped. */
     .feedback-input {
-        background: linear-gradient(180deg, #ffffff 0%, #fafaf9 100%);
         border-radius: 14px;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 1),
-            inset 0 0 0 1px rgba(15, 15, 15, 0.08),
-            0 1px 2px rgba(15, 15, 15, 0.03);
-        transition: box-shadow 160ms cubic-bezier(0.2, 0, 0, 1);
+        background: #fff;
+        box-shadow: inset 0 0 0 1.5px rgb(18 24 61 / 0.24);
+        font-size: 1rem;
+    }
+    .feedback-input::placeholder {
+        color: #69718f;
     }
     .feedback-input:focus {
         outline: none;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 1),
-            inset 0 0 0 2px rgba(147, 51, 234, 0.5),
-            0 1px 2px rgba(147, 51, 234, 0.12),
-            0 4px 12px rgba(147, 51, 234, 0.12);
+        box-shadow: inset 0 0 0 2.5px #7e22ce;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -165,7 +157,7 @@
     let lastFocused: HTMLElement | null = null;
     let feedbackContext: Record<string, string | number | undefined> = {};
     const defaultTitle = 'Send feedback';
-    const defaultDescription = 'Spotted a bug, missing event, or have an idea? Tell us — we read every one.';
+    const defaultDescription = 'Found a bug or a missing event? Have an idea? We read every message.';
     const defaultPlaceholder = 'Thoughts, suggestions, or what broke…';
     const categoryLabels: Record<string, string> = {
         wrong_date: 'Wrong date',
@@ -217,13 +209,11 @@
             descriptionEl.textContent =
                 category === 'general'
                     ? defaultDescription
-                    : 'Send the correction signal. Source links or exact details help us fix it faster.';
+                    : 'Tell us what is wrong. A link to the right details helps us fix it faster.';
         }
         if (categoryBadge) {
             categoryBadge.className =
-                category === 'general'
-                    ? 'hidden'
-                    : 'pill-tactile pill-amber inline-flex w-fit !text-[13px]';
+                category === 'general' ? 'hidden' : 'pill-tactile pill-amber inline-flex w-fit !text-[13px]';
             categoryBadge.textContent = label;
         }
         if (messageInput) messageInput.placeholder = prompt;
@@ -310,12 +300,12 @@
                 }),
             });
             if (!res.ok) throw new Error('submit-failed');
-            setStatus('success', 'Thanks — we got it. We read every one.');
+            setStatus('success', 'Thanks, we got it.');
             form.reset();
             setTimeout(close, 1600);
         } catch (err) {
             console.error('feedback submit failed', err);
-            setStatus('error', "Couldn't send — try again in a moment?");
+            setStatus('error', "That didn't send. Try again in a moment.");
         } finally {
             submitBtn.disabled = false;
             submitLabel.textContent = 'Send';
