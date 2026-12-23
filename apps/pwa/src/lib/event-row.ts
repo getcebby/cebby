@@ -20,6 +20,7 @@ export interface RowEvent {
     end_time?: string | null;
     location?: string | null;
     is_online?: boolean | null;
+    status?: string | null;
     cover_photo?: string | null;
 }
 
@@ -39,9 +40,17 @@ export function shortPlace(location: string): string {
     return city && !name.toLowerCase().includes(city.toLowerCase()) ? `${name}, ${city}` : name;
 }
 
-/** The table has no such column, so an online event is known by its place: "Online (Zoom)". */
-export const isOnline = (event: Pick<RowEvent, 'location' | 'is_online'>) =>
-    event.is_online === true || /^online/i.test(event.location ?? '');
+const APP = /\b(zoom|google meet|ms teams|microsoft teams|webex|discord|webinar|virtual|livestream)\b|https?:/i;
+
+/**
+ * An online event is known by its place: "Online (Zoom)". The database's format
+ * column, which is where search gets is_online, says "online" for many events
+ * held at a real venue, so it only counts when no venue is named.
+ */
+export function isOnline(event: Pick<RowEvent, 'location' | 'is_online'>) {
+    const place = event.location?.trim() ?? '';
+    return /^online/i.test(place) || (event.is_online === true && (!place || APP.test(place)));
+}
 
 /** Where it is, for a list: "Online", a known venue and its area, or the place and city. */
 export function whereLabel(event: Pick<RowEvent, 'location' | 'is_online'>): string {

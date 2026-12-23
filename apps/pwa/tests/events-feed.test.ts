@@ -20,7 +20,13 @@ vi.mock('../src/lib/supabase', () => {
 const { getEventsFeed } = await import('../src/lib/events-feed');
 
 function event(id: number, startTime: string): EventFromDB {
-    return { id, name: `Event ${id}`, start_time: startTime, end_time: null, status: 'published' } as unknown as EventFromDB;
+    return {
+        id,
+        name: `Event ${id}`,
+        start_time: startTime,
+        end_time: null,
+        status: 'published',
+    } as unknown as EventFromDB;
 }
 
 describe('getEventsFeed', () => {
@@ -71,5 +77,26 @@ describe('getEventsFeed', () => {
         query.result = { data: null, error };
 
         await expect(getEventsFeed()).rejects.toBe(error);
+    });
+});
+
+describe('an event with no end time, on a server that runs on UTC', () => {
+    beforeEach(() => {
+        vi.stubEnv('TZ', 'UTC');
+        vi.useFakeTimers({ toFake: ['Date'] });
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllEnvs();
+    });
+
+    it('is over four hours after it starts', async () => {
+        query.result = { data: [event(1, '2026-12-23T09:00:00+08:00')], error: null };
+
+        vi.setSystemTime(new Date('2026-12-23T12:30:00+08:00'));
+        expect((await getEventsFeed()).events.happening).toHaveLength(1);
+
+        vi.setSystemTime(new Date('2026-12-23T16:00:00+08:00'));
+        expect((await getEventsFeed()).events.happening).toHaveLength(0);
     });
 });

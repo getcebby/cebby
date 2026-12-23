@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { whereLabel } from '../src/lib/event-row';
 import { splitRows, toRow } from '../src/lib/search-rows';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
@@ -26,4 +27,26 @@ it('turns a search document into a row', () => {
         start_time: '2026-12-29T05:00:00.000Z',
         end_time: null,
     });
+});
+
+describe('where a search result is', () => {
+    const doc = (fields: object) => ({ id: '9', name: 'Demo', start_time: 1798520400, ...fields }) as never;
+
+    // Prod, 2026-12-23: 154 events held at enspace, lyf and the like carry format "online".
+    it('names the venue even when the index says online', () => {
+        expect(whereLabel(toRow(doc({ location: 'lyf Cebu City', is_online: true })))).toBe('lyf Cebu City, IT Park');
+    });
+
+    it('says online when there is no venue, or the place is an app', () => {
+        expect(whereLabel(toRow(doc({ location: '', is_online: true })))).toBe('Online');
+        expect(whereLabel(toRow(doc({ location: 'Zoom', is_online: true })))).toBe('Online');
+        expect(whereLabel(toRow(doc({ location: 'Google Meet', is_online: true })))).toBe('Online');
+    });
+});
+
+it('keeps an old save, which has no end time, ahead until its day is over', () => {
+    // Saves made before the redesign never stored when the event ends.
+    const saved = { id: 1, name: 'Conference', start_time: '2026-12-23T01:00:00Z' };
+    expect(splitRows([saved], Date.parse('2026-12-23T08:00:00Z')).ahead).toHaveLength(1);
+    expect(splitRows([saved], Date.parse('2026-12-23T16:01:00Z')).over).toHaveLength(1);
 });

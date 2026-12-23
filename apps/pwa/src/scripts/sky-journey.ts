@@ -6,7 +6,9 @@
  * both ends, and each event's month in between (lib/months.ts). The loop runs only until the sky has caught up with
  * the scroll, then stops, so a page at rest does no work.
  */
+import { endsAt } from '../lib/event-row';
 import { chase, foldHours } from '../lib/sky';
+import { liveParts, whenParts } from '../lib/when';
 import { mountSky } from './sky-scene';
 
 const root = document.querySelector<HTMLElement>('[data-sky-journey]');
@@ -71,9 +73,31 @@ function start(root: HTMLElement) {
     let hours: number[] = [];
     let centers: number[] = [];
 
+    /** Events start and end while the page is open, or while it sat in a cache. */
+    const readEvents = (now: number) => {
+        for (const el of stops) {
+            const { starts, ends } = el.dataset;
+            if (!starts) continue;
+            const begun = now >= Date.parse(starts);
+            const over = now > endsAt({ start_time: starts, end_time: ends });
+            el.dataset.moment = begun && !over ? 'now' : String(Date.parse(starts));
+            const words = over ? ['This event is over.'] : (begun ? liveParts : whenParts)(starts, ends);
+            const when = el.querySelector<HTMLElement>('[data-when]')!;
+            if (when.textContent!.replace(/\s+/g, ' ').trim() === words.filter(Boolean).join(' ')) continue;
+            when.replaceChildren(
+                ...words.filter(Boolean).flatMap((word) => {
+                    const part = document.createElement('span');
+                    part.textContent = word!;
+                    return [part, ' '];
+                }),
+            );
+        }
+    };
+
     // Stops marked "now" follow the clock; cached HTML can be hours old.
     const readMoments = () => {
         const now = Date.now();
+        readEvents(now);
         moments = stops.map((el) => (el.dataset.moment === 'now' ? now : Number(el.dataset.moment)));
         // An event that began since the page was cached is happening, not past.
         for (let i = 1; i < moments.length; i++) moments[i] = Math.max(moments[i], moments[i - 1]);
@@ -178,7 +202,7 @@ function start(root: HTMLElement) {
             e.preventDefault();
             to.scrollIntoView({ behavior: 'instant', block: 'center' });
             history.replaceState(null, '', mark.getAttribute('href'));
-            to.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+            to.querySelector<HTMLElement>('h2 a')?.focus({ preventScroll: true });
             if (!still.matches) {
                 to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
             }

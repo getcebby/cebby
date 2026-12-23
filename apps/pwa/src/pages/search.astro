@@ -108,7 +108,8 @@ const metaDescription = query
             </button>
         </form>
 
-        <div id="search-results" aria-live="polite" data-state={state}>
+        <p id="search-status" class="sr-only" role="status"></p>
+        <div id="search-results" data-state={state}>
             <section data-for="start">
                 <h2>Try one of these</h2>
                 <div class="actions">
@@ -212,7 +213,13 @@ const metaDescription = query
     let latest = 0;
     let timer = 0;
 
-    const show = (state: 'start' | 'error' | 'none' | 'found') => (root.dataset.state = state);
+    const spoken = document.getElementById('search-status')!;
+
+    /** `say` is for screen readers: what happened, not every row. */
+    function show(state: 'start' | 'error' | 'none' | 'found', say = '') {
+        root.dataset.state = state;
+        spoken.textContent = say;
+    }
 
     function fill(group: 'ahead' | 'over', rows: ReturnType<typeof toRow>[]) {
         const el = root.querySelector<HTMLElement>(`[data-group="${group}"]`)!;
@@ -243,7 +250,7 @@ const metaDescription = query
             pages.replaceChildren(at, next);
         }
         rowsAdded();
-        show('found');
+        show('found', `${found} ${found === 1 ? 'event' : 'events'} found`);
     }
 
     async function search(raw: string) {
@@ -280,10 +287,10 @@ const metaDescription = query
         if (mine !== latest) return;
         form.classList.remove('is-busy');
         root.removeAttribute('aria-busy');
-        if (answer.error) return show('error');
+        if (answer.error) return show('error', "Search isn't answering right now");
         if (!answer.found) {
             root.querySelector('[data-query]')!.textContent = query;
-            return show('none');
+            return show('none', `Nothing matches ${query}`);
         }
         showResults(query, answer);
     }
@@ -321,6 +328,9 @@ const metaDescription = query
         if (!link || (event as MouseEvent).metaKey || (event as MouseEvent).ctrlKey) return;
         event.preventDefault();
         input.value = link.dataset.suggestion!;
+        // Pressed with a key, the suggestion is about to be hidden. A tap keeps the
+        // phone's keyboard down.
+        if ((event as MouseEvent).detail === 0) input.focus();
         searchNow();
     });
 </script>

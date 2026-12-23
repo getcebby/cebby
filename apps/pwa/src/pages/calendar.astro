@@ -8,6 +8,7 @@ import SEO from '../components/SEO.astro';
 import { supabase } from '../lib/supabase';
 import { dedupeEvents } from '../utils/events';
 import { dateKey, dayStart, monthDays, monthFrom, monthKey } from '../lib/day-grid';
+import { endsAt } from '../lib/event-row';
 import { dayNumber } from '../lib/sky';
 import { whenParts } from '../lib/when';
 
@@ -62,9 +63,8 @@ Astro.response.headers.set(
 const events = dedupeEvents(monthEvents ?? [], 'Asia/Manila') as unknown as EventFromDB[];
 const dayOf = (event: EventFromDB) => dayNumber(Date.parse(event.start_time));
 // This month's list starts with what is still ahead; what is over comes after it.
-const listed = isThisMonth
-    ? [events.filter((event) => dayOf(event) >= today), events.filter((event) => dayOf(event) < today)]
-    : [events, []];
+const isBehind = (event: EventFromDB) => dayOf(event) < today && endsAt(event) < now;
+const listed = isThisMonth ? [events.filter((event) => !isBehind(event)), events.filter(isBehind)] : [events, []];
 const onDay = (day: number) => events.filter((event) => dayOf(event) === day);
 // Featured events outside the month on screen; the ones in it are already in the grid.
 const elsewhere = ((featured ?? []) as unknown as EventFromDB[]).filter((event) => !inMonth.includes(dayOf(event)));
@@ -78,7 +78,7 @@ const stripProtocol = (u: string) => u.replace(/^https?:\/\//, '');
 const httpify = (u: string) => u.replace(/^https?:\/\//, 'http://');
 const subscribeUrls = {
     google: `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(httpify(calendarURL))}`,
-    apple: `webcal://${encodeURIComponent(stripProtocol(calendarURL))}`,
+    apple: `webcal://${stripProtocol(calendarURL)}`,
     outlook: `https://outlook.live.com/calendar/0/addcalendar?url=${encodeURIComponent('webcal://' + stripProtocol(calendarURL))}`,
     download: calendarURL,
 };
@@ -142,20 +142,26 @@ const subscribeUrls = {
                     const number = Number(dateKey(day).slice(-2));
                     return (
                         <li class:list={['month-day', day < today && 'is-past', day === today && 'is-today']}>
-                            {on.length > 0 ? (
+                            {on.length > 0 && (
                                 // On a phone the day is a link to the list below. On a wider
                                 // screen the names fit, and each one is its own link.
-                                <a class="month-number" href={`#day-${dateKey(day)}`}>
+                                <a
+                                    class="month-number"
+                                    href={`#day-${dateKey(day)}`}
+                                    aria-current={day === today ? 'date' : undefined}
+                                >
                                     {number}
                                     <span class="sr-only">
                                         , {on.length} {on.length === 1 ? 'event' : 'events'}
                                     </span>
                                 </a>
-                            ) : (
-                                <span class="month-number" aria-current={day === today ? 'date' : undefined}>
-                                    {number}
-                                </span>
                             )}
+                            <span
+                                class:list={['month-number', on.length > 0 && 'is-wide-only']}
+                                aria-current={day === today ? 'date' : undefined}
+                            >
+                                {number}
+                            </span>
                             {on.map((event) => (
                                 <a
                                     href={`/events/${event.slug || event.id}`}
@@ -163,7 +169,9 @@ const subscribeUrls = {
                                     data-astro-prefetch="tap"
                                     title={event.name}
                                 >
-                                    <span>{whenParts(event.start_time)[1]}</span>
+                                    <span>
+                                        {event.status === 'cancelled' ? 'Cancelled' : whenParts(event.start_time)[1]}
+                                    </span>
                                     <strong>{event.name}</strong>
                                 </a>
                             ))}
@@ -439,14 +447,15 @@ const subscribeUrls = {
         font-weight: 800;
     }
     .is-past span.month-number {
-        color: rgb(77 86 120 / 0.6);
+        color: rgb(77 86 120 / 0.85);
     }
     .is-today .month-number {
         box-shadow:
             0 0 0 2px var(--ground),
             0 0 0 4px var(--violet);
     }
-    .month-event {
+    .month-event,
+    .is-wide-only {
         display: none;
     }
     .month-list {
@@ -481,8 +490,12 @@ const subscribeUrls = {
             align-content: start;
             gap: 0.375rem;
         }
-        .month-number,
         a.month-number {
+            display: none;
+        }
+        .month-number,
+        .is-wide-only {
+            display: grid;
             place-items: center;
             justify-self: start;
             min-width: 1.75rem;
@@ -491,7 +504,6 @@ const subscribeUrls = {
             background: none;
             color: inherit;
             font-weight: 600;
-            pointer-events: none;
         }
         .is-today .month-number {
             background: var(--violet);

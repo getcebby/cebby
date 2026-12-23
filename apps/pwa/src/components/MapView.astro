@@ -1,7 +1,7 @@
 ---
 import { PUBLIC_GOOGLE_MAPS_KEY } from 'astro:env/client';
 import type { EventFromDB } from '../types/database';
-import { resolveVenue } from '../data/venues';
+import { mapPins } from '../lib/map-pins';
 
 import { jsonForScript } from '../lib/safe-html';
 interface Props {
@@ -10,81 +10,8 @@ interface Props {
 
 const { events } = Astro.props;
 
-// Cebu region bounding box. Geocoders sometimes return garbage like Tuvalu
-// (-8.5, 179.2) for strings like "Onlineevent, Cebu" — drop anything outside.
-const CEBU_BOUNDS = { minLat: 9.0, maxLat: 11.5, minLng: 123.0, maxLng: 124.5 };
-function isPlausibleCebuCoord(lat: number, lng: number): boolean {
-    return (
-        Number.isFinite(lat) &&
-        Number.isFinite(lng) &&
-        lat >= CEBU_BOUNDS.minLat &&
-        lat <= CEBU_BOUNDS.maxLat &&
-        lng >= CEBU_BOUNDS.minLng &&
-        lng <= CEBU_BOUNDS.maxLng
-    );
-}
-
-// One group per pin on the map. Slug is either the registry's canonical id
-// (when location string matches a known venue) or a stable fallback derived
-// from the location string itself (so two events at the same uncatalogued
-// venue still share a single pin).
-type VenueGroup = {
-    slug: string;
-    name: string;
-    neighborhood: string | null;
-    lat: number;
-    lng: number;
-    /** True when the slug matches a registry venue → /venues/[slug] is real. */
-    hasVenuePage: boolean;
-    events: { id: string | number; name: string; slug: string | null; start_time: string }[];
-};
-
-function resolveCoords(event: EventFromDB): { lat: number; lng: number } | null {
-    const dbLat = event.location_details?.latitude;
-    const dbLng = event.location_details?.longitude;
-    if (dbLat != null && dbLng != null && isPlausibleCebuCoord(dbLat, dbLng)) {
-        return { lat: dbLat, lng: dbLng };
-    }
-    const venue = resolveVenue(event.location);
-    if (venue?.lat != null && venue?.lng != null) {
-        return { lat: venue.lat, lng: venue.lng };
-    }
-    return null;
-}
-
-const groupsBySlug = new Map<string, VenueGroup>();
-for (const event of events) {
-    if (event.is_online) continue;
-    const coords = resolveCoords(event);
-    if (!coords) continue;
-
-    const venue = resolveVenue(event.location);
-    const slug = venue?.slug ?? `loc:${event.location.toLowerCase().replace(/\s+/g, ' ').trim()}`;
-
-    let group = groupsBySlug.get(slug);
-    if (!group) {
-        group = {
-            slug,
-            name: venue?.name ?? event.location,
-            neighborhood: venue?.neighborhood ?? null,
-            lat: coords.lat,
-            lng: coords.lng,
-            hasVenuePage: !!venue,
-            events: [],
-        };
-        groupsBySlug.set(slug, group);
-    }
-    group.events.push({
-        id: event.id,
-        name: event.name,
-        slug: event.slug ?? null,
-        start_time: event.start_time,
-    });
-}
-
-const groups = Array.from(groupsBySlug.values());
-const totalMapped = groups.reduce((sum, g) => sum + g.events.length, 0);
-const totalEvents = events.length;
+const { pins: groups, online, unknown } = mapPins(events);
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? ' is' : 's are'}`;
 const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
 ---
 
@@ -107,10 +34,12 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
     </div>
 
     {
-        totalMapped < totalEvents && (
+        online + unknown > 0 && (
             <div class="map-view-note soft">
-                {totalEvents - totalMapped} event{totalEvents - totalMapped === 1 ? ' is' : 's are'} only in the list,
-                because we don't know the exact spot.
+                {online > 0 && <p>{count(online, 'online event')} only in the list.</p>}
+                {unknown > 0 && (
+                    <p>{count(unknown, 'event')} only in the list, because we don't know the exact spot.</p>
+                )}
             </div>
         )
     }
@@ -119,15 +48,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
 </div>
 
 <script>
-    type VenueGroup = {
-        slug: string;
-        name: string;
-        neighborhood: string | null;
-        lat: number;
-        lng: number;
-        hasVenuePage: boolean;
-        events: { id: string | number; name: string; slug: string | null; start_time: string }[];
-    };
+    import { inCebu, pinDate, type MapPin } from '../lib/map-pins';
 
     declare const google: any;
 
@@ -154,7 +75,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
         return mapsPromise;
     }
 
-    function buildInfoNode(group: VenueGroup): HTMLDivElement {
+    function buildInfoNode(group: MapPin): HTMLDivElement {
         const wrap = document.createElement('div');
         wrap.className = 'min-w-[200px] max-w-[260px] py-1';
 
@@ -176,9 +97,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
             const a = document.createElement('a');
             a.href = `/events/${event.slug || event.id}`;
             a.className = 'block text-sm text-purple-700 hover:underline';
-            const date = new Date(event.start_time);
-            const dateLabel = date.toLocaleString('default', { month: 'short', day: 'numeric' });
-            a.textContent = `${dateLabel}, ${event.name}`;
+            a.textContent = `${pinDate(event.start_time)}, ${event.name}`;
             li.appendChild(a);
             list.appendChild(li);
         }
@@ -205,18 +124,6 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
 
     type UserMapLocation = { lat: number; lng: number; label: string };
 
-    const MAP_CEBU_BOUNDS = { minLat: 9.0, maxLat: 11.5, minLng: 123.0, maxLng: 124.5 };
-    function isPlausibleMapCoord(lat: number, lng: number): boolean {
-        return (
-            Number.isFinite(lat) &&
-            Number.isFinite(lng) &&
-            lat >= MAP_CEBU_BOUNDS.minLat &&
-            lat <= MAP_CEBU_BOUNDS.maxLat &&
-            lng >= MAP_CEBU_BOUNDS.minLng &&
-            lng <= MAP_CEBU_BOUNDS.maxLng
-        );
-    }
-
     let initialized = false;
     let mapInstance: any = null;
     let mapsApi: typeof google.maps | null = null;
@@ -241,7 +148,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
 
         // Keep the map Cebu-focused. If someone checks from far outside Cebu,
         // the distance chips still work, but the map remains useful for venues.
-        if (userLocation && isPlausibleMapCoord(userLocation.lat, userLocation.lng)) {
+        if (userLocation && inCebu(userLocation.lat, userLocation.lng)) {
             bounds.extend({ lat: userLocation.lat, lng: userLocation.lng });
             pointCount += 1;
         }
@@ -255,7 +162,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
         if (!mapInstance || !mapsApi) return;
 
         const userLocation = readUserLocation(root);
-        if (!userLocation || !isPlausibleMapCoord(userLocation.lat, userLocation.lng)) {
+        if (!userLocation || !inCebu(userLocation.lat, userLocation.lng)) {
             userMarker?.setMap(null);
             userMarker = null;
             if (refit) fitMap(mapInstance, mapsApi, null);
@@ -299,7 +206,7 @@ const mapKey = PUBLIC_GOOGLE_MAPS_KEY;
         const errorEl = root.querySelector('[data-mapview-error]') as HTMLDivElement | null;
         if (!dataNode || !canvas || !loading || !errorEl) return;
 
-        let payload: { groups: VenueGroup[]; mapKey: string };
+        let payload: { groups: MapPin[]; mapKey: string };
         try {
             payload = JSON.parse(dataNode.textContent ?? '{"groups":[],"mapKey":""}');
         } catch {

@@ -6,7 +6,9 @@ export function journeyEvents(feed: Pick<EventsFeed, 'events' | 'allUpcomingEven
     // The feed lists featured events first within each period. Time only runs
     // forward here, so put them back in order.
     const start = (event: EventFromDB) => new Date(event.start_time).getTime();
-    return [...feed.events.happening, ...feed.allUpcomingEvents.toSorted((a, b) => start(a) - start(b))];
+    return [...feed.events.happening, ...feed.allUpcomingEvents.toSorted((a, b) => start(a) - start(b))].filter(
+        (event) => event.status !== 'cancelled',
+    );
 }
 
 /**

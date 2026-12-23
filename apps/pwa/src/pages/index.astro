@@ -33,6 +33,8 @@ try {
 } catch (err) {
     console.error('Error fetching events for the homepage:', err);
     // Don't let a failed load sit in the edge cache as a quiet week.
+    // The status keeps it out of the service worker, which doesn't read the header.
+    Astro.response.status = 503;
     Astro.response.headers.set('Cache-Control', 'no-store');
 }
 
@@ -58,7 +60,7 @@ function placeName(event: EventFromDB) {
 }
 
 const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
-    const live = i < happening.length;
+    const live = happening.includes(event);
     const moment = live ? now : new Date(event.start_time).getTime();
     const previous = i === 0 ? now : Math.max(now, new Date(list[i - 1].start_time).getTime());
     const organizers = getOrganizers(event);
@@ -240,14 +242,22 @@ const faqPageJsonLd = {
         <main>
             <section class="stop stop-now" id="now" data-moment="now" data-day={today}>
                 <div class="stop-inner hero">
-                    <h1>{stops.length > 0 ? "See what's coming in Cebu tech" : 'A quiet sky over Cebu tech'}</h1>
+                    <h1>
+                        {
+                            stops.length > 0
+                                ? "See what's coming in Cebu tech"
+                                : feed
+                                  ? 'A quiet sky over Cebu tech'
+                                  : "The events didn't load"
+                        }
+                    </h1>
                     <p>
                         {
                             stops.length > 0
                                 ? `${ahead.length} ${ahead.length === 1 ? 'event is' : 'events are'} ahead. Scroll to travel to each one, under the sky it will have.`
                                 : feed
                                   ? 'Nothing is announced right now. Get the calendar and the next event will find you.'
-                                  : "We couldn't load events just now. Refresh the page to try again."
+                                  : 'Refresh the page to try again. The calendar may still work.'
                         }
                     </p>
                     <div class="stop-actions">
@@ -285,6 +295,8 @@ const faqPageJsonLd = {
                             class="stop"
                             id={`event-${s.event.id}`}
                             data-moment={s.live ? 'now' : s.moment}
+                            data-starts={s.event.start_time}
+                            data-ends={s.event.end_time}
                             data-day={s.day}
                             data-in={s.month}
                         >
@@ -304,7 +316,7 @@ const faqPageJsonLd = {
                                 )}
                                 <div class="stop-text">
                                     <p class="when">
-                                        <time datetime={s.event.start_time}>
+                                        <time datetime={s.event.start_time} data-when>
                                             {s.when.map((part) => (
                                                 <>
                                                     <span>{part}</span>{' '}
@@ -482,6 +494,10 @@ const faqPageJsonLd = {
 </Layout>
 
 <style>
+    /* All sky, so nothing light shows behind Safari's toolbar. */
+    :global(body:has(> .journey)) {
+        background-image: none;
+    }
     .journey {
         position: relative;
         /* Keeps the sky's z-index inside the journey. */
@@ -599,6 +615,11 @@ const faqPageJsonLd = {
         }
         .journey-marks a:hover svg {
             scale: 1.2;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .journey-marks svg {
+                transition: none;
+            }
         }
         /* The dates are behind us once the lanterns are up. */
         .journey-marks[data-past]:not(:focus-within) {
@@ -1055,6 +1076,11 @@ const faqPageJsonLd = {
     }
     .questions details[open] svg {
         rotate: 45deg;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .questions svg {
+            transition: none;
+        }
     }
     .questions details p {
         max-width: 38rem;

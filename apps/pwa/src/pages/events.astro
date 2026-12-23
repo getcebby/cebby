@@ -14,6 +14,7 @@ import { getEventsFeed } from '../lib/events-feed';
 import { dayStart, weeksAhead } from '../lib/day-grid';
 import { isOnline } from '../lib/event-row';
 import { agendaEvents } from '../lib/journey';
+import { cebuPoint } from '../lib/map-pins';
 import { dayNumber } from '../lib/sky';
 
 import { jsonForScript } from '../lib/safe-html';
@@ -37,6 +38,10 @@ try {
 } catch (err) {
     console.error('Error fetching events:', err);
     error = err;
+    // A failed load must not be kept, here or in the service worker, which goes by the status.
+    Astro.response.status = 503;
+    Astro.response.headers.set('Cache-Control', 'no-store');
+    Astro.response.headers.set('CDN-Cache-Control', 'no-store');
     events = {
         happening: [],
         today: [],
@@ -77,41 +82,17 @@ type EventLocationMeta =
     | { kind: 'online'; name: string; neighborhood: null }
     | { kind: 'unknown'; name: string; neighborhood: null };
 
-const CEBU_BOUNDS = { minLat: 9.0, maxLat: 11.5, minLng: 123.0, maxLng: 124.5 };
-function isPlausibleCebuCoord(lat: number, lng: number): boolean {
-    return (
-        Number.isFinite(lat) &&
-        Number.isFinite(lng) &&
-        lat >= CEBU_BOUNDS.minLat &&
-        lat <= CEBU_BOUNDS.maxLat &&
-        lng >= CEBU_BOUNDS.minLng &&
-        lng <= CEBU_BOUNDS.maxLng
-    );
-}
-
 function getEventLocationMeta(event: EventFromDB): EventLocationMeta {
     if (isOnline(event)) return { kind: 'online', name: 'Online', neighborhood: null };
 
     const venue = resolveVenue(event.location);
-    const dbLat = event.location_details?.latitude;
-    const dbLng = event.location_details?.longitude;
-    if (dbLat != null && dbLng != null && isPlausibleCebuCoord(dbLat, dbLng)) {
+    const point = cebuPoint(event);
+    if (point) {
         return {
             kind: 'mapped',
-            lat: dbLat,
-            lng: dbLng,
-            name: venue?.name ?? event.location,
+            ...point,
+            name: venue?.name ?? event.location ?? 'Place not named',
             neighborhood: venue?.neighborhood ?? null,
-        };
-    }
-
-    if (venue?.lat != null && venue?.lng != null) {
-        return {
-            kind: 'mapped',
-            lat: venue.lat,
-            lng: venue.lng,
-            name: venue.name,
-            neighborhood: venue.neighborhood,
         };
     }
 
@@ -128,10 +109,6 @@ const nearbyEventsData = upcoming.map((event) => {
         location,
     };
 });
-
-// Map view: prefer upcoming events. If there are none (empty-week state),
-// fall back to recent events so the map still answers "where do things happen?"
-const mapEvents: EventFromDB[] = allUpcomingEvents.length > 0 ? allUpcomingEvents : recentEvents;
 
 const homeJsonLd = {
     '@context': 'https://schema.org',
@@ -304,7 +281,7 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
 
             <div class="agenda-list">
                 <section id="map-view-section" aria-label="Event map" hidden>
-                    <MapView events={mapEvents} />
+                    <MapView events={upcoming} />
                 </section>
 
                 {
@@ -914,7 +891,7 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         transform: scale(1.08);
     }
     .days .is-past span {
-        color: rgb(77 86 120 / 0.55);
+        color: rgb(77 86 120 / 0.85);
     }
     .days .is-today :is(a, span) {
         box-shadow: inset 0 0 0 2px var(--violet);

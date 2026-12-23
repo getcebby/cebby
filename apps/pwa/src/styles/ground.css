@@ -199,6 +199,10 @@ a[target='_blank']:is(.text-link, .leaves-cebby) {
 .event-row-when.is-live {
     color: #be123c;
 }
+.event-row.is-off :is(h2, h3) {
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+}
 .event-row-where,
 .event-row-hosts {
     margin-top: 0.15rem;

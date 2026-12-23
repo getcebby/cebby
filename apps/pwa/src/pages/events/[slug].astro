@@ -13,6 +13,7 @@ import { resolveVenue } from '../../data/venues';
 import RsvpButton from '../../components/RsvpButton.astro';
 import SEO from '../../components/SEO.astro';
 import { isOnline } from '../../lib/event-row';
+import { cebuPoint } from '../../lib/map-pins';
 import { liveParts, whenParts } from '../../lib/when';
 import { addUtmParameters } from '../../utils/utm';
 import {
@@ -87,6 +88,7 @@ const startTime = new Date(event.start_time);
 const endTime = event.end_time ? new Date(event.end_time) : null;
 const hasStarted = now > startTime;
 const hasEnded = endTime ? now > endTime : hasStarted && now > new Date(startTime.getTime() + 4 * 60 * 60 * 1000);
+const isCancelled = event.status === 'cancelled';
 const deadlinePassed = event.registration_deadline && now > new Date(event.registration_deadline);
 
 // Detail page is always-on (inline style bypasses the global Layout
@@ -147,27 +149,9 @@ const eventLocation: any = {
 };
 
 // Add geo-coordinates if available from DB or venue resolver
-const dbLat = event.location_details?.latitude;
-const dbLng = event.location_details?.longitude;
-const hasValidDbCoords = dbLat != null && dbLng != null && Number.isFinite(dbLat) && Number.isFinite(dbLng);
-const hasValidVenueCoords = venue?.lat != null && venue?.lng != null;
-
-if (hasValidDbCoords) {
-    eventLocation.geo = {
-        '@type': 'GeoCoordinates',
-        latitude: dbLat,
-        longitude: dbLng,
-    };
-} else if (hasValidVenueCoords) {
-    eventLocation.geo = {
-        '@type': 'GeoCoordinates',
-        latitude: venue.lat,
-        longitude: venue.lng,
-    };
-}
-
 // Saves the map a lookup. Without it, the map finds the address itself.
-const point = eventLocation.geo ? { lat: eventLocation.geo.latitude, lng: eventLocation.geo.longitude } : null;
+const point = cebuPoint(event);
+if (point) eventLocation.geo = { '@type': 'GeoCoordinates', latitude: point.lat, longitude: point.lng };
 
 const eventJsonLd = {
     '@context': 'https://schema.org',
@@ -190,8 +174,8 @@ const eventJsonLd = {
         url: Astro.url.href,
         validFrom: event.created_at,
     },
-    eventStatus: 'https://schema.org/ScheduledEvent',
-    eventAttendanceMode: event.location?.toLowerCase()?.includes('online')
+    eventStatus: `https://schema.org/Event${isCancelled ? 'Cancelled' : 'Scheduled'}`,
+    eventAttendanceMode: isOnlineEvent
         ? 'https://schema.org/OnlineEventAttendanceMode'
         : 'https://schema.org/OfflineEventAttendanceMode',
     performer:
@@ -345,9 +329,11 @@ const eventJsonLd = {
             <div class="event-side-inner">
                 <div class="event-go">
                     {
-                        hasEnded ? (
+                        hasEnded || isCancelled ? (
                             <>
-                                <p class="event-over">This event is over.</p>
+                                <p class="event-over">
+                                    {isCancelled ? 'This event was cancelled.' : 'This event is over.'}
+                                </p>
                                 <a href={sourceUrl} target="_blank" rel="noopener noreferrer" class="btn">
                                     See it on {sourceName}
                                 </a>
@@ -380,7 +366,9 @@ const eventJsonLd = {
                                 <p class="soft">
                                     {deadlinePassed
                                         ? 'Registration has closed.'
-                                        : `You sign up on ${sourceName}, not on Cebby.`}
+                                        : canonicalSource?.url
+                                          ? `You sign up on ${sourceName}, not on Cebby.`
+                                          : "We don't have a sign-up link for this one. Ask the host."}
                                 </p>
                             </>
                         )
@@ -495,7 +483,7 @@ const eventJsonLd = {
             }
 
             {
-                event.location && !isOnlineEvent && !hasEnded && (
+                event.location && !isOnlineEvent && !hasEnded && !isCancelled && (
                     <section data-map-section>
                         <h2>Getting there</h2>
                         <EventMap place={event.location} lat={point?.lat} lng={point?.lng} />
@@ -842,6 +830,11 @@ const eventJsonLd = {
         margin-top: -3.75rem;
         border-radius: 20px;
         box-shadow: 0 20px 44px -18px rgb(5 8 30 / 0.55);
+    }
+    /* The button fills the poster, which would cut its own outline off. */
+    .event-cover:has(button:focus-visible) {
+        outline: 3px solid var(--violet);
+        outline-offset: 3px;
     }
     .event-cover :is(button, img) {
         display: block;
