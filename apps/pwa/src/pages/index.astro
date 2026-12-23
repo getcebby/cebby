@@ -123,7 +123,12 @@ const allPartners = partners.every((p) => p.is_partner);
 const metaDescription =
     'Cebu tech events with sources you can verify. Cebby aggregates meetups, workshops, conferences, and hackathons from Luma, Eventbrite, Meetup, and Facebook into one calm feed.';
 
-const faqs = [
+const faqs: { q: string; a: string; link?: { href: string; text: string } }[] = [
+    {
+        q: "I've never been to one. Where do I start?",
+        a: 'Pick an event you can go to, and see how sign-up, cost, what to bring and getting there work.',
+        link: { href: '/first-event', text: 'Your first event' },
+    },
     {
         q: 'How does Cebby find events?',
         a: 'We aggregate from Luma, Eventbrite, Meetup, and Facebook every few hours. A small set of trusted Cebu tech organizers automatically pass through; everything else passes a quick review queue. Every event should show its source, trust badge, and last-checked signal.',
@@ -479,7 +484,10 @@ const faqPageJsonLd = {
                                         <path d="M9 3v12M3 9h12" />
                                     </svg>
                                 </summary>
-                                <p>{faq.a}</p>
+                                <p>
+                                    {faq.a}
+                                    {faq.link && <a href={faq.link.href}>{faq.link.text}</a>}
+                                </p>
                             </details>
                         ))
                     }
@@ -1087,6 +1095,12 @@ const faqPageJsonLd = {
         padding-bottom: 1.4rem;
         line-height: 1.6;
         color: rgb(255 255 255 / 0.88);
+    }
+    .questions details p a {
+        color: #fff;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 4px;
     }
     .sea :is(a, summary):focus-visible {
         outline: 3px solid #ffd36e;

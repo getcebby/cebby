@@ -1,0 +1,185 @@
+---
+/**
+ * For someone who has never been to a tech event in Cebu. It says only what our
+ * events back up. The numbers are counted on each load (lib/first-event.ts).
+ */
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+import AppHeader from '../components/AppHeader.astro';
+import BottomTabDock from '../components/BottomTabDock.astro';
+import EventRow from '../components/EventRow.astro';
+import SEO from '../components/SEO.astro';
+import { getEventsFeed } from '../lib/events-feed';
+import { pastYear, startHere } from '../lib/first-event';
+import { supabase } from '../lib/supabase';
+import { topicsOf } from '../lib/topics';
+import type { EventFromDB } from '../types/database';
+import { dedupeEvents } from '../utils/events';
+
+const now = Date.now();
+const [feed, year] = await Promise.all([
+    getEventsFeed().catch((error) => {
+        console.error('first event: failed to fetch events', error);
+        return null;
+    }),
+    supabase
+        .from('events')
+        .select('name,start_time,end_time,location,format')
+        .eq('status', 'published')
+        .gte('start_time', new Date(now - 365 * 86_400_000).toISOString())
+        .lte('start_time', new Date(now).toISOString())
+        .limit(1000),
+]);
+if (year.error) console.error('first event: failed to fetch the past year', year.error);
+
+const failed = !feed || year.error;
+if (failed) Astro.response.status = 503;
+Astro.response.headers.set(
+    'Cache-Control',
+    failed ? 'no-store' : 'public, s-maxage=300, max-age=300, stale-while-revalidate=60',
+);
+
+const past = dedupeEvents((year.data ?? []) as unknown as EventFromDB[]);
+const usual = pastYear(past);
+const first = startHere(feed?.allUpcomingEvents ?? [], now);
+const topics = topicsOf([...past, ...(feed?.allUpcomingEvents ?? [])], now);
+
+const places = 'Campuses, offices, co-working spaces and cafés around Cebu.';
+let when = '';
+let where = `${places} Each event page has directions.`;
+if (usual) {
+    when = `${usual.day.name} is the most common day: ${usual.day.count} of the ${usual.total} events in the past year.`;
+    if (usual.hours) when += ` Most run ${usual.hours[0]} to ${usual.hours[1]} hours.`;
+    where = `${places} About ${Math.round((100 * usual.online) / usual.total)}% of the past year's events were online. For the rest, the event page has directions.`;
+}
+
+const answers = [
+    {
+        q: 'Signing up',
+        a: "The button on each event page opens the host's own page, on Luma, Meetup, Facebook or wherever they posted it. You sign up there, not on Cebby. Some events have limited slots, so do it early.",
+    },
+    {
+        q: 'Cost',
+        a: "Some events are free and some charge. The listing doesn't always say, so check the host's page before you go.",
+    },
+    {
+        q: 'What to bring',
+        a: 'A laptop, if it is a workshop. The host usually says so in the details. Bring a valid ID too, because some buildings ask for one at the entrance.',
+    },
+    usual && { q: 'When they happen', a: when },
+    { q: 'Where they happen', a: where },
+    {
+        q: 'Parking',
+        a: 'Listings rarely mention it, so ask the host or the venue.',
+    },
+    {
+        q: 'Whether it is for you',
+        a: 'Read the details on the event page. Hosts often say who it is for and what you should already know. If it is not clear, ask them.',
+    },
+].filter((row) => !!row);
+
+const title = 'Your first Cebu tech event — cebby';
+const description =
+    'New to tech events in Cebu? Pick one to start with, and see how sign-up, cost, what to bring and getting there work.';
+---
+
+<Layout title={title} showFooter={true}>
+    <Fragment slot="head">
+        <SEO title={title} description={description} />
+    </Fragment>
+
+    <AppHeader title="Your first event" place="stop" />
+
+    <main class="page page-sections">
+        <p class="intro">
+            Never been to a tech event in Cebu? Here is what is coming up, and what to expect when you go.
+        </p>
+
+        <section>
+            {
+                !feed ? (
+                    <div class="nothing" role="alert">
+                        <h2>The events didn't load</h2>
+                        <p>Reload the page to try again.</p>
+                    </div>
+                ) : first.length > 0 ? (
+                    <>
+                        <h2>The next ones you can go to</h2>
+                        <ol class="event-list">
+                            {first.map((event) => (
+                                <li>
+                                    <EventRow event={event} />
+                                </li>
+                            ))}
+                        </ol>
+                        <a href="/events" class="btn">
+                            See all events
+                        </a>
+                    </>
+                ) : (
+                    <div class="nothing">
+                        <h2>Nothing in person is announced yet</h2>
+                        <p>Subscribe to the calendar, and new events show up in your own.</p>
+                        <div class="actions">
+                            <a href="/calendar#subscribe" class="btn btn-main">
+                                Subscribe to the calendar
+                            </a>
+                        </div>
+                    </div>
+                )
+            }
+        </section>
+
+        <section class="split">
+            <h2>Or start from what you like</h2>
+            <div class="actions">
+                {
+                    topics.map((topic) => (
+                        <a href={`/search?q=${encodeURIComponent(topic)}`} class="btn">
+                            {topic}
+                        </a>
+                    ))
+                }
+            </div>
+        </section>
+
+        <section class="split">
+            <h2>What to expect</h2>
+            <dl class="facts">
+                {
+                    answers.map(({ q, a }) => (
+                        <div>
+                            <dt>{q}</dt>
+                            <dd>{a}</dd>
+                        </div>
+                    ))
+                }
+            </dl>
+        </section>
+
+        <section class="split">
+            <h2>Find your people</h2>
+            <div>
+                <p>Most events come from a community that meets again. Find one you like and follow it.</p>
+                <a href="/partners" class="btn">See the communities</a>
+            </div>
+        </section>
+    </main>
+
+    <BottomTabDock active="events" />
+</Layout>
+
+<style>
+    section > h2 {
+        margin-bottom: 1.25rem;
+    }
+    .split > h2,
+    .nothing h2 {
+        margin: 0;
+    }
+    .event-list + .btn,
+    p + .btn {
+        margin-top: 1.25rem;
+    }
+</style>
