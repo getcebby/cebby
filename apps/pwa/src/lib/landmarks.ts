@@ -400,7 +400,43 @@ function peak(): Scene {
     };
 }
 
-export const landmarks = { fort, colon, guitars, plaza, house, airport, peak };
+/* ------------------------------------------------- Your first event: a jeepney stop -- */
+
+function stop(): Scene {
+    return {
+        name: 'A jeepney stop',
+        ground: 'street',
+        glows: [
+            [960, 236, 120, 90],
+            [1066, 280, 70, 40],
+        ],
+        layers: [
+            ...houses,
+            floor,
+            { d: tree(850, 268, 1.7) + tree(1370, 268, 1.5) + tree(1440, 268, 1.8), as: 'leaf' },
+            // The shed, with a bench and people waiting.
+            {
+                d:
+                    box(896, 204, 5, 74) +
+                    box(1019, 204, 5, 74) +
+                    box(904, 254, 74, 4) +
+                    box(912, 258, 3, 20) +
+                    box(966, 258, 3, 20),
+                as: 'near',
+            },
+            { d: 'M880 206L892 188H1028L1040 206z', color: VIOLET },
+            { d: box(880, 205, 160, 4), color: GOLD },
+            { d: people(278, [930, 948, 990, 1006]), as: 'near' },
+            // The sign by the road.
+            { d: box(1050, 206, 3, 84), as: 'near' },
+            { d: 'M1040 190h23q4 0 4 4v18q0 4 -4 4h-23q-4 0 -4 -4v-18q0 -4 4 -4z', color: AQUA },
+            { d: 'M1041 207v-9h16l3 5v4z' + dot(1046, 208, 2.4) + dot(1056, 208, 2.4), color: WHITE },
+            ...jeepney(1086, 304),
+        ],
+    };
+}
+
+export const landmarks = { fort, colon, guitars, plaza, house, airport, peak, stop };
 const drawn: Partial<Record<keyof typeof landmarks, Scene>> = {};
 
 /** Drawn when first asked for. */
