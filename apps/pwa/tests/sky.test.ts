@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
     MAX_TURN,
     chase,
-    daylightNote,
     foldHours,
     hourOfDay,
     isParolSeason,
@@ -101,18 +100,6 @@ describe('travelling through time', () => {
 });
 
 describe('wording', () => {
-    it('describes the light an event will have', () => {
-        expect(daylightNote('2026-12-29T05:00:00Z', '2026-12-29T09:00:00Z')).toMatch(
-            /^Over before dark\. Sunset is at 5:\d\d/,
-        );
-        expect(daylightNote('2026-12-29T08:00:00Z', '2026-12-29T12:00:00Z')).toMatch(
-            /^Starts in daylight, ends after dark/,
-        );
-        expect(daylightNote('2026-12-30T11:00:00Z', '2026-12-30T12:30:00Z')).toMatch(/^Starts (well )?after dark/);
-        expect(daylightNote('2027-01-29T08:00:00Z', '2027-01-31T10:00:00Z')).toMatch(/^Starts in daylight\. Sunset/);
-        expect(daylightNote('2026-12-29T20:00:00Z')).toBe('Starts before sunrise.');
-    });
-
     it('names the wait between events', () => {
         const d = (n: number, h = 13) => at(`2026-12-${n}T${h}:00:00`);
         expect(waitLabel(d(10), d(10, 19))).toBe('');

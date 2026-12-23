@@ -15,7 +15,8 @@ import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
 import { journeyEvents } from '../lib/journey';
 import { getPartnerCards } from '../lib/partners';
 import { jsonForScript } from '../lib/safe-html';
-import { css, dayNumber, daylightNote, isParolSeason, nextDusk, sceneAt, waitLabel } from '../lib/sky';
+import { css, dayNumber, isParolSeason, nextDusk, sceneAt, waitLabel } from '../lib/sky';
+import { liveParts, whenParts } from '../lib/when';
 
 // Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
 // Homepage is identical across users; the sky corrects itself in the browser.
@@ -40,12 +41,6 @@ const happening = feed?.events.happening ?? [];
 const ahead = feed ? journeyEvents(feed) : [];
 const recent = feed?.events.recent.slice(0, 2) ?? [];
 
-const longDate = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila',
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-});
 const shortDate = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
 const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
 
@@ -74,13 +69,12 @@ const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
         day: String(dayNumber(moment)),
         href: `/events/${event.slug || event.id}`,
         wait: waitLabel(previous, moment),
-        when: live ? 'Happening now' : `${longDate.format(moment)}, ${clock.format(moment)}`,
+        when: (live ? liveParts : whenParts)(event.start_time, event.end_time),
         place: placeName(event),
         organizer: organizers[0]?.name ?? null,
         others: organizers.length - 1,
         source: getSourceDomain(canonical) ?? canonical?.display_name ?? null,
         trust: getEventTrustSignal(event),
-        light: live ? null : daylightNote(event.start_time, event.end_time),
     };
 });
 const more = ahead.length - stops.length;
@@ -294,7 +288,13 @@ const faqPageJsonLd = {
                                 )}
                                 <div class="stop-text">
                                     <p class="when">
-                                        <time datetime={s.event.start_time}>{s.when}</time>
+                                        <time datetime={s.event.start_time}>
+                                            {s.when.map((part) => (
+                                                <>
+                                                    <span>{part}</span>{' '}
+                                                </>
+                                            ))}
+                                        </time>
                                     </p>
                                     <h2 class={titleFit(s.event.name)}>
                                         <a href={s.href} data-astro-prefetch="tap">
@@ -311,7 +311,6 @@ const faqPageJsonLd = {
                                             </span>
                                         )}
                                     </p>
-                                    {s.light && <p class="light">{s.light}</p>}
                                     <div class="stop-actions">
                                         <a href={s.href} class="press-sm sky-button" data-astro-prefetch="tap">
                                             See details<span class="sr-only"> for {s.event.name}</span>
@@ -641,9 +640,14 @@ const faqPageJsonLd = {
     .stop :global(.proof-chip) {
         background: #fff;
     }
+    /* When and where decide whether someone can go, so they outrank all but the name. */
     .when {
-        font-size: 1rem;
+        font-size: 1.125rem;
         font-weight: 700;
+        line-height: 1.3;
+    }
+    .when span {
+        display: inline-block;
     }
     .stop h2 {
         font-family: var(--font-sky);
@@ -660,15 +664,15 @@ const faqPageJsonLd = {
         margin: calc(0.4rem - 0.5em) -0.5em -0.5em;
     }
     .fit-short {
-        font-size: clamp(2.1rem, 5.4vw, 4.75rem);
+        font-size: clamp(2rem, 4.3vw, 3.75rem);
         font-stretch: 118%;
     }
     .fit-medium {
-        font-size: clamp(1.8rem, 4.2vw, 3.75rem);
+        font-size: clamp(1.75rem, 3.6vw, 3.2rem);
         font-stretch: 100%;
     }
     .fit-long {
-        font-size: clamp(1.55rem, 3.4vw, 3rem);
+        font-size: clamp(1.5rem, 3vw, 2.65rem);
         font-stretch: 80%;
     }
     .where {
@@ -684,10 +688,6 @@ const faqPageJsonLd = {
     }
     .where strong {
         font-weight: 700;
-    }
-    .light {
-        margin-top: 0.55rem;
-        font-weight: 500;
     }
     .stop-actions {
         display: flex;
@@ -752,16 +752,15 @@ const faqPageJsonLd = {
         .where span {
             white-space: normal;
         }
-        .where,
-        .light {
-            font-size: 1.0625rem;
+        .where {
+            font-size: 1.25rem;
         }
         .when {
-            font-size: 1.1875rem;
+            font-size: 1.5rem;
         }
     }
 
-    /* Short phones: a shallower cover and no light note, so a stop still fits
+    /* Short phones: a shallower cover, so a stop still fits
        on one screen below the logo. */
     @media (max-width: 899px) and (max-height: 740px) {
         .stop {
@@ -773,9 +772,6 @@ const faqPageJsonLd = {
         }
         .stop-inner.has-cover {
             gap: 0.9rem;
-        }
-        .light {
-            display: none;
         }
     }
 

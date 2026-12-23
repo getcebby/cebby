@@ -7,7 +7,6 @@ import { supabase } from '../../lib/supabase';
 import SaveEventButton from '../../components/SaveEventButton.astro';
 import EventCard from '../../components/EventCard.astro';
 import SkyScene from '../../components/SkyScene.astro';
-import { daylightNote } from '../../lib/sky';
 import EventMap from '../../components/EventMap.astro';
 import { resolveVenue } from '../../data/venues';
 import RsvpButton from '../../components/RsvpButton.astro';
@@ -308,7 +307,8 @@ const eventJsonLd = {
             </div>
         </header>
 
-        <p class="event-sky-note">{daylightNote(event.start_time, event.end_time)}</p>
+        {/* Room for the skyline. No words: the card below has the facts. */}
+        <div class="event-sky-gap"></div>
 
         {/* Cover photo */}
         {/* VT name on the rounded card wrapper (not the bare img) so the
@@ -826,21 +826,13 @@ const eventJsonLd = {
     .event-sky {
         position: absolute;
         inset: 0 0 auto;
-        height: calc(env(safe-area-inset-top) + 17.5rem);
+        height: calc(env(safe-area-inset-top) + 14.5rem);
     }
     .event-sky :global(.event-sky-scene) {
         --land-height: 100px;
     }
-    .event-sky-note {
-        height: 9.5rem;
-        max-width: 22rem;
-        font-family: var(--font-sky);
-        font-size: 1.125rem;
-        font-weight: 700;
-        line-height: 1.3;
-        color: #fff;
-        text-shadow: var(--sky-text-shadow);
-        text-wrap: balance;
+    .event-sky-gap {
+        height: 6.5rem;
     }
 
     /* Top-bar chrome entrance — runs once when the detail page loads.

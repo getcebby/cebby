@@ -241,25 +241,6 @@ export function chase(current: number, target: number, seconds: number): number 
 
 /* ------------------------------------------------------------- wording -- */
 
-const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
-
-/** What the light will be like, in one sentence someone can plan around. */
-export function daylightNote(start: string, end?: string | null): string {
-    const s = new Date(start).getTime();
-    const e = end ? new Date(end).getTime() : null;
-    const { sunrise, sunset } = sunTimes(s);
-    const at = clock.format(sunset);
-    const sameDay = e !== null && dayNumber(e) === dayNumber(s);
-    if (s < sunrise) return 'Starts before sunrise.';
-    if (s >= sunset) {
-        const mins = Math.round((s - sunset) / 60_000);
-        return mins <= 90 ? `Starts after dark. Sunset is at ${at}.` : 'Starts well after dark.';
-    }
-    if (sameDay && e! > sunset) return `Starts in daylight, ends after dark. Sunset is at ${at}.`;
-    if (sameDay) return `Over before dark. Sunset is at ${at}.`;
-    return `Starts in daylight. Sunset is at ${at}.`;
-}
-
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 /** The wait between two moments, in words. Empty when both are on one day. */
