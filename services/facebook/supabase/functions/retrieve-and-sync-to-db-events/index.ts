@@ -6,11 +6,13 @@
 //   v2 — 2026-05-15: ensure host-guard + discovery_path gate are live
 //   v3 — 2026-11-03: partner/watched finding metadata; Graph API errors no longer read as 0 events
 //   v4 — 2026-11-05: partner pages sync only events that haven't ended
+//   v5 — 2026-12-24: ask Graph whether an event is online instead of guessing from coordinates
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { scrapeFbEventFromFbid } from '../_shared/fb-event-scraper/index.ts';
 import { classifyWatchListError, listWatchedPageEvents, watchEventsUrl } from '../_shared/watch-list.ts';
 import { supabase } from '@service/core/supabase/shared/client.ts';
 import { Account, IngestEvent } from '@service/core/supabase/shared/types.ts';
+import { eventFormat } from '@service/core/supabase/shared/event-format.ts';
 import {
     findOrCreateAccount,
     geocodeEventLocations,
@@ -394,7 +396,7 @@ async function processEvents(account: Account, run: FindingRun) {
     // place{...} expands location sub-fields so we get city/region/country/coords.
     // timezone gives us the named zone for display (events.timezone).
     // cohosts surfaces multi-org joint events at cron time.
-    const fields = 'id,name,cover,description,created_time,timezone,start_time,end_time,' +
+    const fields = 'id,name,cover,description,created_time,timezone,start_time,end_time,is_online,' +
         'place{name,location{city,region,country,country_code,latitude,longitude}},' +
         'cohosts';
     const url =
@@ -506,10 +508,7 @@ async function mapEventsToIngest(events: FacebookEvent[], account: Account): Pro
 
         const loc = event.place?.location;
         const hasCoords = loc?.latitude != null && loc?.longitude != null;
-        // FB events without a physical place are typically online; with a
-        // place + coords they're in-person. is_online flag (when present)
-        // is more authoritative than the coord heuristic.
-        const format: 'in_person' | 'online' = event.is_online === true ? 'online' : hasCoords ? 'in_person' : 'online';
+        const format = eventFormat({ saysOnline: event.is_online, place: event.place?.name });
 
         ingests.push({
             name: event.name ?? '(unnamed)',

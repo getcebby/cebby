@@ -1,5 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { httpFailure, type LinkProbe, type ReadFailure } from '@service/core/supabase/shared/health-checks.ts';
+import { isOnlinePlace } from '@service/core/supabase/shared/event-format.ts';
 import { MeetupEvent, MeetupGroup, MeetupVenue } from './types.ts';
 
 const MEETUP_BASE = 'https://www.meetup.com';
@@ -432,7 +433,8 @@ export function parseMeetupEventHtml(
         end_time: event.endTime ?? null,
         timezone: event.timezone ?? null,
         location: buildLocationString(venue, group),
-        location_details: venue && venue.lat != null && venue.lng != null
+        // Meetup's "Online event" venue has coordinates in Tuvalu.
+        location_details: venue && venue.lat != null && venue.lng != null && !isOnlinePlace(venue.name)
             ? { latitude: venue.lat, longitude: venue.lng }
             : null,
         cover_photo: photo,
