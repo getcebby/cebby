@@ -16,8 +16,8 @@ import {
 // whenever a row in public.events changes. Body: { event_id: number }.
 //
 // Behavior:
-//   • Event row exists + status != 'hidden' → upsert to Typesense
-//   • Event row missing or hidden          → delete from Typesense
+//   • Event row exists and is public → upsert to Typesense
+//   • Event row missing, hidden or a draft → delete from Typesense
 //
 // The nightly batch sync (.github/workflows/sync-typesense.yml) remains as
 // a safety net to catch any drift; this function keeps search current
@@ -118,9 +118,10 @@ Deno.serve(async (req) => {
         return new Response(JSON.stringify({ error: error.message }), { status: 500 });
     }
 
-    // Treat 'hidden' the same as deleted for search — admin suppression
-    // should remove the event from results immediately.
-    if (!data || data.status === 'hidden') {
+    // Treat 'hidden' and 'draft' the same as deleted for search — admin
+    // suppression should remove the event from results immediately, and a draft
+    // isn't public yet. This function reads past the row policy.
+    if (!data || data.status === 'hidden' || data.status === 'draft') {
         const result = await deleteFromTypesense(eventId);
         const code = result.ok ? 200 : 500;
         console.log(`[ts-sync] event ${eventId} ${result.status}${result.error ? `: ${result.error}` : ''}`);
