@@ -1,6 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { handleLinkCheck } from '@service/core/supabase/shared/link-check-endpoint.ts';
 import { IngestEvent } from '@service/core/supabase/shared/types.ts';
+import { eventFormat } from '@service/core/supabase/shared/event-format.ts';
 import {
     findOrCreateAccount,
     geocodeEventLocations,
@@ -25,9 +26,7 @@ async function buildIngest(event: MeetupEvent): Promise<IngestEvent | null> {
         return null;
     }
 
-    const format: 'in_person' | 'online' = event.venue && event.venue.lat != null && event.venue.lng != null
-        ? 'in_person'
-        : 'online';
+    const format = eventFormat({ place: event.location });
 
     return {
         name: event.name,

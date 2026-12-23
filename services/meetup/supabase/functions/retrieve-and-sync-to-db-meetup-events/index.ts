@@ -1,5 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { Account, IngestEvent } from '@service/core/supabase/shared/types.ts';
+import { eventFormat } from '@service/core/supabase/shared/event-format.ts';
 import {
     findOrCreateAccount,
     geocodeEventLocations,
@@ -30,13 +31,10 @@ async function buildIngestForMeetupEvent(event: MeetupEvent): Promise<IngestEven
         return null;
     }
 
-    // Format derivation. Physical venue with coordinates = in_person; missing
-    // venue or coords = online. Meetup hybrid events show a physical venue
-    // and are tagged in_person (closest match) — losing the hybrid signal
-    // is acceptable until we surface a hybrid filter chip.
-    const format: 'in_person' | 'online' = event.venue && event.venue.lat != null && event.venue.lng != null
-        ? 'in_person'
-        : 'online';
+    // An event with no venue has the place "Online" by now. Meetup hybrid events
+    // show a physical venue and are tagged in_person (closest match) — losing
+    // the hybrid signal is acceptable until we surface a hybrid filter chip.
+    const format = eventFormat({ place: event.location });
 
     return {
         name: event.name,

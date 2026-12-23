@@ -38,8 +38,7 @@ export type FacebookEvent = {
     /** Named timezone (e.g. 'Asia/Manila'). Returned by Graph when the
      * `timezone` field is explicitly requested. */
     timezone?: string;
-    /** 'OFFLINE' | 'ONLINE' | 'HYBRID' — Graph's own classification. Returned
-     * when `event_times`/`type` is requested; useful for format derivation. */
+    /** Graph's own answer. Returned when `is_online` is explicitly requested. */
     is_online?: boolean;
     place?: FacebookPlace;
     /**

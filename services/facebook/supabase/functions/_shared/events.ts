@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import type { EventData } from './fb-event-scraper/index.ts';
 import { findOrCreateAccount } from '@service/core/supabase/features/events/index.ts';
 import { IngestEvent } from '@service/core/supabase/shared/types.ts';
+import { eventFormat } from '@service/core/supabase/shared/event-format.ts';
 import { hostsFromPublicScrape } from './organizers.ts';
 
 /**
@@ -68,9 +69,7 @@ export async function buildIngestFromFbEvent(
         start_time: new Date(startMs).toISOString(),
         end_time: endMs ? new Date(endMs).toISOString() : null,
         timezone: (event as unknown as { timezone?: string }).timezone ?? null,
-        format: (event.location?.coordinates?.latitude != null ? 'in_person' : 'online') as
-            | 'in_person'
-            | 'online',
+        format: eventFormat({ saysOnline: event.isOnline, place: event.location?.name }),
         location: event.location?.name ?? null,
         location_details:
             event.location?.coordinates?.latitude != null &&
