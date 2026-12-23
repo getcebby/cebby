@@ -128,7 +128,7 @@ function buildHills() {
     }
     // The ridge the viewer stands on, low on the left and high on the right.
     const ridge =
-        'M-3200 440V352C-800 350 -200 346 200 342S640 330 780 312S940 262 1010 240S1100 216 1150 214H1330C1420 214 1500 196 1620 190S2300 176 4800 170V440z';
+        'M-3200 1400V352C-800 350 -200 346 200 342S640 330 780 312S940 262 1010 240S1100 216 1150 214H1330C1420 214 1500 196 1620 190S2300 176 4800 170V1400z';
     let grass = '';
     for (let x = 700; x < 1620; x += 7) {
         const t = Math.min(1, Math.max(0, (x - 780) / 300));
@@ -278,5 +278,12 @@ export const places = {
     cove: buildCove(),
     street: buildStreet(),
 };
-/** 'month' is the calendar's: a scene for each month, in lib/months.ts. */
-export type Place = 'bridge' | 'itpark' | 'lighthouse' | 'cove' | 'street' | 'month';
+/** 'month' has a scene for each month (lib/months.ts), and the smaller pages have landmarks (lib/landmarks.ts). */
+export type Place =
+    | 'bridge'
+    | 'itpark'
+    | 'lighthouse'
+    | 'cove'
+    | 'street'
+    | 'month'
+    | keyof typeof import('./landmarks').landmarks;

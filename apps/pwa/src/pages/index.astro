@@ -13,9 +13,10 @@ import { getCanonicalSource, getOrganizers } from '../lib/event-attribution';
 import { getEventTrustSignal, getSourceDomain, getTrustPillClass } from '../lib/event-trust';
 import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
 import { journeyEvents } from '../lib/journey';
+import { monthMark } from '../lib/months';
 import { getPartnerCards } from '../lib/partners';
 import { jsonForScript } from '../lib/safe-html';
-import { css, dayNumber, isParolSeason, nextDusk, sceneAt, waitLabel } from '../lib/sky';
+import { css, dayNumber, monthOf, nextDusk, sceneAt, waitLabel } from '../lib/sky';
 import { liveParts, whenParts } from '../lib/when';
 
 // Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
@@ -67,6 +68,7 @@ const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
         live,
         moment,
         day: String(dayNumber(moment)),
+        month: monthOf(moment),
         href: `/events/${event.slug || event.id}`,
         wait: waitLabel(previous, moment),
         when: (live ? liveParts : whenParts)(event.start_time, event.end_time),
@@ -82,12 +84,18 @@ const more = ahead.length - stops.length;
 // One mark per day, pointing at that day's first event.
 const today = String(dayNumber(now));
 const marks = [
-    { day: today, id: 'now', label: 'Now' },
+    { day: today, id: 'now', label: 'Now', mark: monthMark(monthOf(now)) },
     ...stops
         .filter((s, i) => s.day !== today && stops.findIndex((o) => o.day === s.day) === i)
-        .map((s) => ({ day: s.day, id: `event-${s.event.id}`, label: shortDate.format(s.moment) })),
+        .map((s) => ({
+            day: s.day,
+            id: `event-${s.event.id}`,
+            label: shortDate.format(s.moment),
+            mark: monthMark(s.month),
+        })),
 ];
-const parols = isParolSeason(now);
+// The bridge opens and closes the journey. In between, each event has its month's scene.
+const months = [...new Set(stops.map((s) => s.month))];
 
 // The journey ends at the next dusk, when the communities' lanterns are lit.
 const dusk = nextDusk(stops.at(-1)?.moment ?? now);
@@ -192,7 +200,7 @@ const faqPageJsonLd = {
     </Fragment>
 
     <div class="journey" data-sky-journey>
-        <div class="journey-sky"><SkyScene /></div>
+        <div class="journey-sky"><SkyScene months={months} /></div>
 
         <header class="journey-bar">
             <a href="/events" class="press-sm wordmark-link leading-none" aria-label="cebby — browse events">
@@ -215,22 +223,13 @@ const faqPageJsonLd = {
 
         {
             marks.length > 2 && (
-                <nav class:list={['journey-marks', parols && 'is-parol']} aria-label="Jump to a date">
+                <nav class="journey-marks" aria-label="Jump to a date">
                     {marks.map((m) => (
                         <a href={`#${m.id}`} data-mark={m.day}>
                             <span>{m.label}</span>
                             <svg viewBox="0 0 24 30" width="20" height="25" aria-hidden="true">
-                                {parols ? (
-                                    <>
-                                        <path class="tail" d="M7 19l-2 9M17 19l2 9" />
-                                        <path
-                                            class="lamp"
-                                            d="M12 1l3.1 7 7.4.7-5.6 5 1.7 7.4L12 17.2 5.4 21.1l1.7-7.4-5.6-5L8.9 8z"
-                                        />
-                                    </>
-                                ) : (
-                                    <circle class="lamp" cx="12" cy="12" r="6" />
-                                )}
+                                <path class="tail" d={m.mark.tail} />
+                                <path class="lamp" d={m.mark.lamp} />
                             </svg>
                         </a>
                     ))}
@@ -287,6 +286,7 @@ const faqPageJsonLd = {
                             id={`event-${s.event.id}`}
                             data-moment={s.live ? 'now' : s.moment}
                             data-day={s.day}
+                            data-in={s.month}
                         >
                             <div class:list={['stop-inner', s.event.cover_photo && 'has-cover']}>
                                 {s.event.cover_photo && (
@@ -496,6 +496,16 @@ const faqPageJsonLd = {
         inset: 0;
         height: 100lvh;
     }
+    /* Low, so the month's landmark stays below the event. */
+    .journey-sky :global(.sky-scene [data-ground='street']),
+    .journey-sky :global(.sky-scene [data-ground='hill']) {
+        bottom: 9%;
+    }
+    @media (max-width: 640px) {
+        .journey-sky {
+            --place-shift: -0.9;
+        }
+    }
     .journey-bar {
         position: fixed;
         z-index: 20;
@@ -533,7 +543,7 @@ const faqPageJsonLd = {
         color: #1c1b3a;
     }
 
-    /* Date marks, desktop only: a string of lanterns down the right edge. */
+    /* Date marks, desktop only: each month's own shape on a string down the right edge. */
     .journey-marks {
         display: none;
     }

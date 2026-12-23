@@ -5,7 +5,7 @@ import SkyScene from '../components/SkyScene.astro';
 
 <Layout title="Not found — cebby">
     <main class="lost">
-        <SkyScene />
+        <SkyScene place="peak" />
         <div class="lost-text">
             <a href="/" class="wordmark text-4xl" aria-label="cebby, home">cebby</a>
             <h1>Nothing here but sky</h1>
@@ -27,6 +27,7 @@ import SkyScene from '../components/SkyScene.astro';
         min-height: 100dvh;
         overflow: hidden;
         color: #fff;
+        --place-shift: -1.1;
     }
     .lost-text {
         position: relative;

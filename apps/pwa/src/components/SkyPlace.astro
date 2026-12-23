@@ -5,6 +5,7 @@
  * colours, so every place has its own morning, noon, dusk and night. Paths are
  * in lib/places.ts. Nothing here moves by itself.
  */
+import { landmark, landmarks } from '../lib/landmarks';
 import { monthScene } from '../lib/months';
 import { places, type Place } from '../lib/places';
 import { skyline } from '../lib/skyline';
@@ -16,7 +17,8 @@ interface Props {
 }
 
 const { place, month = 1 } = Astro.props;
-const scene = place === 'month' ? monthScene(month) : undefined;
+const isLandmark = (name: string): name is keyof typeof landmarks => name in landmarks;
+const scene = place === 'month' ? monthScene(month) : isLandmark(place) ? landmark(place) : undefined;
 const { itpark, lighthouse, cove, street } = places;
 const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 'translate(-3200)'];
 ---
@@ -27,9 +29,10 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
     preserveAspectRatio="xMidYMax meet"
     data-place={place}
     data-ground={scene?.ground}
+    style={`--glow:url('#glow-${place}-${month}')`}
 >
     <defs>
-        <radialGradient id="place-glow">
+        <radialGradient id={`glow-${place}-${month}`}>
             <stop offset="0" stop-color="#ffdf9e" stop-opacity="0.75"></stop>
             <stop offset="0.35" stop-color="#ffcf7a" stop-opacity="0.24"></stop>
             <stop offset="1" stop-color="#ffcf7a" stop-opacity="0"></stop>
@@ -83,7 +86,7 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         scene?.layers.map((layer, i) => (
             <>
                 <path
-                    id={layer.tile ? `month-${month}-${i}` : undefined}
+                    id={layer.tile ? `${place}-${month}-${i}` : undefined}
                     d={layer.d}
                     class:list={[
                         layer.as,
@@ -94,7 +97,7 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
                     transform={layer.at && `translate(${layer.at[0]} ${layer.at[1]}) scale(${layer.at[2]})`}
                     style={{ '--paint': layer.color, 'stroke-width': layer.line, opacity: layer.opacity }}
                 />
-                {layer.tile && tiles.map((t) => <use href={`#month-${month}-${i}`} transform={t} />)}
+                {layer.tile && tiles.map((t) => <use href={`#${place}-${month}-${i}`} transform={t} />)}
             </>
         ))
     }
@@ -197,8 +200,8 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
     }
     /* A phone shows less to the right, so bring the landmark in. */
     @media (max-width: 640px) {
-        [data-place='month'] {
-            margin-left: -52px;
+        [data-ground] {
+            margin-left: calc(var(--land-height) * var(--place-shift, -0.44));
         }
     }
     .far {
@@ -271,7 +274,7 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         fill: color-mix(in srgb, #ffe2a4 calc(30% + var(--night) * 70%), #fff);
     }
     .glow {
-        fill: url('#place-glow');
+        fill: var(--glow);
         opacity: var(--night);
     }
     .beam {

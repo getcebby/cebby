@@ -27,7 +27,8 @@ export interface Layer {
     tile?: boolean;
 }
 
-export interface MonthScene {
+/** A drawing: a month here, or a landmark in lib/landmarks.ts. */
+export interface Scene {
     name: string;
     ground: 'street' | 'hill' | 'sea';
     layers: Layer[];
@@ -35,38 +36,39 @@ export interface MonthScene {
     glows: [number, number, number, number][];
 }
 
-const GOLD = '#ffd36e';
-const PINK = '#ef7d9d';
-const RED = '#e5484d';
-const VIOLET = '#b388f5';
-const AQUA = '#6fd3e8';
-const WHITE = '#ffffff';
-const CREAM = '#f6ecd6';
+export const GOLD = '#ffd36e';
+export const PINK = '#ef7d9d';
+export const RED = '#e5484d';
+export const VIOLET = '#b388f5';
+export const AQUA = '#6fd3e8';
+export const WHITE = '#ffffff';
+export const CREAM = '#f6ecd6';
 const PARTY = [GOLD, PINK, WHITE, VIOLET, AQUA];
 
-const GROUND = 'M-3200 261H4800V440H-3200z';
+/** Deep enough for the homepage, where the scene fills the screen. */
+const GROUND = 'M-3200 261H4800V1400H-3200z';
 const { street, hills, itpark, cove } = places;
 
 /* ------------------------------------------------------------------ Parts -- */
 
-const farHills: Layer = { d: skyline.hills, as: 'far', tile: true };
-const houses: Layer[] = [
+export const farHills: Layer = { d: skyline.hills, as: 'far', tile: true };
+export const houses: Layer[] = [
     { d: street.houses, as: 'house', tile: true },
     { d: street.roofs, as: 'near', tile: true },
     { d: street.windows.join(''), as: 'pane', tile: true },
     ...street.windows.map((d, lit) => ({ d, lit, tile: true })),
 ];
-const floor: Layer = { d: GROUND, as: 'floor' };
+export const floor: Layer = { d: GROUND, as: 'floor' };
 const flags: Layer[] = [
     { d: street.string, as: 'string', line: 1.4 },
     ...street.flags.map((d, i) => ({ d, color: PARTY[i] })),
 ];
-const church: Layer[] = [
+export const church: Layer[] = [
     { d: street.church, as: 'church' },
     { d: street.churchGlass, lit: 0 },
 ];
 /** The city below, from the Busay hills. */
-const cityBelow: Layer[] = [
+export const cityBelow: Layer[] = [
     { d: GROUND, as: 'mid' },
     { d: 'M-3200 262C-200 262 200 250 640 249S1300 256 1500 252S3000 250 4800 262z', as: 'far' },
     { d: hills.blocks, as: 'block' },
@@ -168,7 +170,7 @@ const cloud = (x: number, y: number, s: number) =>
     `M${n(x - 46 * s)} ${n(y - 16 * s)}v${n(21 * s)}h${n(104 * s)}v${n(-21 * s)}z`;
 
 /** An upturned temple roof. */
-const eaves = (x: number, y: number, half: number, h: number) =>
+export const eaves = (x: number, y: number, half: number, h: number) =>
     'M' +
     (x - half) +
     ' ' +
@@ -242,9 +244,38 @@ const onion = (x: number, y: number, w: number, h: number) =>
     y +
     'z';
 
+export const jeepney = (x: number, y: number): Layer[] => [
+    { d: 'M4 -10V-32Q4 -36 9 -37L38 -40L52 -62H196V-10z', color: '#d23c3c', at: [x, y, 1] },
+    { d: 'M52 -62L48 -68H200V-62z' + 'M4 -22H196V-17H4z', color: GOLD, at: [x, y, 1] },
+    {
+        d:
+            box(66, -56, 22, 15) +
+            box(93, -56, 22, 15) +
+            box(120, -56, 22, 15) +
+            box(147, -56, 22, 15) +
+            'M54 -56h7v15h-16z',
+        color: '#fff1cf',
+        at: [x, y, 1],
+    },
+    {
+        d:
+            box(66, -78, 118, 3) +
+            box(68, -78, 2, 11) +
+            box(124, -78, 2, 11) +
+            box(182, -78, 2, 11) +
+            dot(40, -8, 11) +
+            dot(164, -8, 11) +
+            box(0, -13, 10, 5),
+        as: 'near',
+        at: [x, y, 1],
+    },
+    { d: dot(40, -8, 5) + dot(164, -8, 5), color: WHITE, at: [x, y, 1] },
+    { d: dot(7, -28, 3.6), as: 'bulb', at: [x, y, 1] },
+];
+
 /* ----------------------------------------------------------------- January -- */
 
-function sinulog(): MonthScene {
+function sinulog(): Scene {
     const spots = Array.from({ length: 15 }, (_, i) => [716 + i * 54, i % 2 ? 306 : 292] as const);
     const skirt = (x: number, y: number) => 'M' + (x - 5) + ' ' + (y - 20) + 'h10L' + (x + 15) + ' ' + y + 'h-30z';
     const crown = (x: number, y: number) => 'M' + (x - 9) + ' ' + (y - 37) + 'a9 10 0 0 1 18 0z';
@@ -311,7 +342,7 @@ function sinulog(): MonthScene {
 
 /* ---------------------------------------------------------------- February -- */
 
-function temple(): MonthScene {
+function temple(): Scene {
     const lanterns = starts(-1380, 260).flatMap((x) => along(x, 96, 260, 15, 4));
     let steps = '';
     for (let i = 0; i < 9; i++) steps += box(1096 - i * 11, 218 + i * 5.2, 16, 3.2);
@@ -390,7 +421,7 @@ const boatAt = (x: number, y: number, s: number, hull: string, stripe: string): 
     { d: cove.boat.roof, as: 'near', at: [x, y, s] },
 ];
 
-function beach(): MonthScene {
+function beach(): Scene {
     const parasol = (x: number, y: number) => 'M' + (x - 30) + ' ' + (y - 34) + 'q30 -30 60 0z';
     const stripe = (x: number, y: number) => 'M' + (x - 10) + ' ' + (y - 34) + 'q3 -13 10 -15q7 2 10 15z';
     const pole = (x: number, y: number) => box(x - 1, y - 34, 2, 34);
@@ -402,11 +433,14 @@ function beach(): MonthScene {
         layers: [
             { d: cove.island, as: 'far' },
             {
-                d: 'M560 440C660 330 800 292 960 276S1200 256 1360 252S2400 240 4800 238V440z',
+                d: 'M200 1400L560 440C660 330 800 292 960 276S1200 256 1360 252S2400 240 4800 238V1400z',
                 color: '#8edbe0',
                 opacity: 0.55,
             },
-            { d: 'M640 440C730 336 850 298 1000 281S1230 262 1380 257S2400 246 4800 244V440z', color: '#f5e1b5' },
+            {
+                d: 'M280 1400L640 440C730 336 850 298 1000 281S1230 262 1380 257S2400 246 4800 244V1400z',
+                color: '#f5e1b5',
+            },
             { d: 'M1290 262V226h84v36z', color: '#c99a5b' },
             { d: 'M1276 230L1332 190L1388 230z', color: '#a8743b' },
             { d: box(1312, 236, 14, 12) + box(1340, 236, 14, 12), lit: 0 },
@@ -436,7 +470,7 @@ function beach(): MonthScene {
 
 /* ------------------------------------------------------------------- April -- */
 
-function mactan(): MonthScene {
+function mactan(): Scene {
     const hull = 'M-40 -14Q-36 12 -20 12H22Q36 10 44 -14H32V-4H-24V-14z';
     const sails =
         'M-22 -66H6Q14 -48 6 -28H-22Q-13 -46 -22 -66zM12 -54H32Q38 -42 32 -26H12Q18 -40 12 -54zM-40 -46H-27Q-22 -36 -27 -24H-40Q-35 -35 -40 -46z';
@@ -468,7 +502,7 @@ function mactan(): MonthScene {
             ...ship(420, 262, 0.72),
             ...ship(585, 262, 0.92),
             ...ship(740, 260, 0.6),
-            { d: 'M800 440C850 318 930 280 1040 268S1290 258 1420 256S2600 248 4800 246V440z', as: 'near' },
+            { d: 'M560 1400L800 440C850 318 930 280 1040 268S1290 258 1420 256S2600 248 4800 246V1400z', as: 'near' },
             {
                 d:
                     palm(1310, 262, 84, 9) +
@@ -494,7 +528,7 @@ function mactan(): MonthScene {
 
 /* --------------------------------------------------------------------- May -- */
 
-function santacruzan(): MonthScene {
+function santacruzan(): Scene {
     const at = [742, 872, 1002, 1132, 1262, 1392];
     const arch = (x: number) => 'M' + (x - 32) + ' 300V252a32 34 0 0 1 64 0V300';
     const blooms = (x: number, from: number) => {
@@ -542,7 +576,7 @@ function santacruzan(): MonthScene {
 
 /* -------------------------------------------------------------------- June -- */
 
-function fireTrees(): MonthScene {
+function fireTrees(): Scene {
     const rnd = random(606);
     let trunks = '';
     const crown = ['', ''];
@@ -624,7 +658,7 @@ function fireTrees(): MonthScene {
 
 /* -------------------------------------------------------------------- July -- */
 
-function rain(): MonthScene {
+function rain(): Scene {
     const rnd = random(707);
     let drops = '';
     for (let i = 0; i < 900; i++) {
@@ -660,33 +694,8 @@ function rain(): MonthScene {
                 color: '#a9c4ee',
                 opacity: 0.4,
             },
-            // A jeepney, on its way to the left.
-            { d: 'M4 -10V-32Q4 -36 9 -37L38 -40L52 -62H196V-10z', color: '#d23c3c', at: [985, 312, 1] },
-            { d: 'M52 -62L48 -68H200V-62z' + 'M4 -22H196V-17H4z', color: GOLD, at: [985, 312, 1] },
-            {
-                d:
-                    box(66, -56, 22, 15) +
-                    box(93, -56, 22, 15) +
-                    box(120, -56, 22, 15) +
-                    box(147, -56, 22, 15) +
-                    'M54 -56h7v15h-16z',
-                color: '#fff1cf',
-                at: [985, 312, 1],
-            },
-            {
-                d:
-                    box(66, -78, 118, 3) +
-                    box(68, -78, 2, 11) +
-                    box(124, -78, 2, 11) +
-                    box(182, -78, 2, 11) +
-                    dot(40, -8, 11) +
-                    dot(164, -8, 11) +
-                    box(0, -13, 10, 5),
-                as: 'near',
-                at: [985, 312, 1],
-            },
-            { d: dot(40, -8, 5) + dot(164, -8, 5), color: WHITE, at: [985, 312, 1] },
-            { d: dot(7, -28, 3.6), as: 'bulb', at: [985, 312, 1] },
+            // On its way to the left.
+            ...jeepney(985, 312),
             {
                 d: walkers
                     .map((x, i) => person(x, i % 2 ? 308 : 300, 30) + box(x - 0.9, (i % 2 ? 308 : 300) - 50, 1.8, 26))
@@ -701,7 +710,7 @@ function rain(): MonthScene {
 
 /* ------------------------------------------------------------------ August -- */
 
-function capitol(): MonthScene {
+function capitol(): Scene {
     let glass = '';
     let columns = '';
     for (let x = 936; x < 1366; x += 22) {
@@ -752,7 +761,7 @@ function capitol(): MonthScene {
 
 /* --------------------------------------------------------------- September -- */
 
-function firstParols(): MonthScene {
+function firstParols(): Scene {
     const up = [...along(900, 142, 230, 18, 4), ...along(1130, 142, 230, 18, 4), ...along(1360, 142, 240, 18, 4)];
     const next: [number, number] = [842, 178];
     return {
@@ -792,7 +801,7 @@ function firstParols(): MonthScene {
 
 /* ----------------------------------------------------------------- October -- */
 
-function lechon(): MonthScene {
+function lechon(): Scene {
     const pig =
         'M-46 -8Q-44 -22 -20 -23H22Q34 -24 42 -19L45 -26L51 -18Q58 -15 60 -10L68 -9V-1L58 1Q50 8 34 8L38 18H31L25 9H-22L-28 18H-35L-33 7Q-46 4 -46 -8z' +
         'M-45 -12q-10 -4 -7 -11q5 -3 5 3q-4 0 1 5z';
@@ -870,7 +879,7 @@ function lechon(): MonthScene {
 
 /* ---------------------------------------------------------------- November -- */
 
-function carcar(): MonthScene {
+function carcar(): Scene {
     const bulbs = starts(-1380, 260);
     let pillars = '';
     for (const x of [852, 872, 892, 912, 932]) pillars += box(x - 2, 254, 4.4, 40);
@@ -956,7 +965,7 @@ function carcar(): MonthScene {
 
 /* ---------------------------------------------------------------- December -- */
 
-function christmas(): MonthScene {
+function christmas(): Scene {
     const strings = [...starts(-1460, 280).filter((x) => x < 1060), ...starts(1240, 280)];
     const hung = strings.flatMap((x) => along(x, 118, 280, 18, 3).map(([px, py]) => [px, py + 15] as const));
     let tree5 = '';
@@ -1042,7 +1051,57 @@ const scenes = [
     carcar,
     christmas,
 ];
-const drawn: MonthScene[] = [];
+const drawn: Scene[] = [];
 
 /** The scene for a month, 1 to 12. Drawn when first asked for. */
-export const monthScene = (month: number): MonthScene => (drawn[month] ??= scenes[month - 1]());
+export const monthScene = (month: number): Scene => (drawn[month] ??= scenes[month - 1]());
+
+/** One date's mark on the homepage, 24 by 30: `lamp` is filled and `tail` is a line. */
+export interface MonthMark {
+    lamp: string;
+    tail: string;
+}
+
+const parol: MonthMark = {
+    lamp: 'M12 1l3.1 7 7.4.7-5.6 5 1.7 7.4L12 17.2 5.4 21.1l1.7-7.4-5.6-5L8.9 8z',
+    tail: 'M7 19l-2 9M17 19l2 9',
+};
+const ring = (r: number, count: number, draw: (x: number, y: number, a: number) => string) =>
+    Array.from({ length: count }, (_, i) => {
+        const a = (i / count) * 2 * Math.PI - Math.PI / 2;
+        return draw(12 + r * Math.cos(a), 14 + r * Math.sin(a), a);
+    }).join('');
+
+const marks: MonthMark[] = [
+    // A banderita.
+    { lamp: 'M4 5h16l-8 20z', tail: 'M1 5h22' },
+    // A lantern.
+    { lamp: 'M12 5c6 0 9.5 3 9.5 7.5S18 20 12 20 2.5 17 2.5 12.5 6 5 12 5z', tail: 'M8.5 3h7M12 21v7' },
+    // The summer sun.
+    {
+        lamp: dot(12, 14, 5.4),
+        tail: ring(8.4, 8, (x, y, a) => `M${n(x)} ${n(y)}l${n(2.4 * Math.cos(a))} ${n(2.4 * Math.sin(a))}`),
+    },
+    // Lapulapu's shield.
+    { lamp: 'M4 4q8-4 16 0v11q0 8-8 12q-8-4-8-12z', tail: '' },
+    // A flower.
+    { lamp: ring(5.6, 5, (x, y) => dot(n(x), n(y), 4.4)), tail: '' },
+    // A fire tree.
+    { lamp: 'M1 15q0-6 6-7q4-5 9-2q7 1 7 9z', tail: 'M12 15v12M12 22l-5-6M12 22l5-6' },
+    // Rain.
+    { lamp: 'M12 2q8 10 8 16a8 8 0 0 1-16 0q0-6 8-16z', tail: '' },
+    // The province's flag.
+    { lamp: 'M5 4h17l-5 5.5 5 5.5H5z', tail: 'M5 3v25' },
+    parol,
+    // Lechon.
+    {
+        lamp: 'M2.5 13q0-5.5 6-5.5h6.5l2-3 2 3.5q2 1 2.8 3.5H24v4h-2.2q-1 2.5-4 3v4h-3v-4H9v4H6v-4.5q-3.5-1-3.5-5z',
+        tail: '',
+    },
+    // A church dome.
+    { lamp: 'M5 26v-6C0 14.5 10 13 12 7c2 6 12 7.5 7 13v6z', tail: 'M12 1.5v6M9.7 3.5h4.6' },
+    parol,
+];
+
+/** The mark for a month, 1 to 12. */
+export const monthMark = (month: number): MonthMark => marks[month - 1];

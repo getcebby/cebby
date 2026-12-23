@@ -20,12 +20,15 @@ interface Props {
     place?: Place;
     /** For the 'month' place: which one, 1 to 12. */
     month?: number;
+    /** The homepage only: months to have ready behind the bridge, hidden. sky-journey.ts shows them. */
+    months?: number[];
     class?: string;
 }
 
-const { at, place = 'bridge', month = 1, class: className } = Astro.props;
-/** These have ground in front, so no water shows. */
-const onLand = place === 'itpark' || place === 'street' || (place === 'month' && monthScene(month).ground !== 'sea');
+const { at, place = 'bridge', month = 1, months = [], class: className } = Astro.props;
+/** The bridge and these have water in front. The rest stand on land. */
+const wet =
+    ['bridge', 'lighthouse', 'cove'].includes(place) || (place === 'month' && monthScene(month).ground === 'sea');
 const moment = at ? new Date(at).getTime() : Date.now();
 const scene = sceneAt(moment);
 const { hills, city, bridge } = skyline;
@@ -51,7 +54,7 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
 
     {
         place === 'bridge' && (
-            <>
+            <div class="sky-scene" data-scene="bridge" data-wet="true">
                 <svg class="sky-land sky-hills" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
                     <path id="sky-hills" d={hills} fill="var(--land-far)" />
                     {tiles.map((t) => (
@@ -78,14 +81,14 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
                         <path d={bridge.lamps} class="sky-lit sky-lit-0" />
                     </g>
                 </svg>
-            </>
+            </div>
         )
     }
 
-    <div class="sky-water" hidden={onLand}>
+    <div class="sky-water" hidden={!wet}>
         {
             place === 'bridge' && (
-                <div class="sky-ripple">
+                <div class="sky-ripple" data-scene="bridge">
                     <svg class="sky-land sky-mirror" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet">
                         <use href="#sky-city" />
                         <use href="#sky-bridge" />
@@ -97,6 +100,13 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         <div class="sky-glint sky-glint-moon"></div>
     </div>
     {place !== 'bridge' && <SkyPlace place={place} month={month} />}
+    {
+        months.map((m) => (
+            <div class="sky-scene" data-scene={m} data-wet={monthScene(m).ground === 'sea'} hidden>
+                <SkyPlace place="month" month={m} />
+            </div>
+        ))
+    }
 </div>
 
 <style>
@@ -164,6 +174,15 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
         opacity: var(--moon-light);
         filter: drop-shadow(0 0 14px rgb(255 246 220 / 0.45));
     }
+    .sky-scene {
+        position: absolute;
+        inset: 0;
+        opacity: var(--shown, 1);
+    }
+    .sky-scene[hidden],
+    .sky-ripple[hidden] {
+        display: none;
+    }
     .sky-land {
         position: absolute;
         left: calc(50% - var(--land-height) * 800 / 260);
@@ -225,7 +244,7 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
     .sky-ripple {
         position: absolute;
         inset: 0;
-        opacity: 0.4;
+        opacity: calc(0.4 * var(--shown, 1));
         /* Ripples: thin gaps across the reflection. */
         -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5px);
         mask-image: repeating-linear-gradient(to bottom, #000 0 3px, transparent 3px 5px);

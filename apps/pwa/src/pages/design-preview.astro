@@ -7,7 +7,8 @@ import CommunityLogo from '../components/CommunityLogo.astro';
 import EventRow from '../components/EventRow.astro';
 import EventDate from '../components/EventDate.astro';
 import SkyScene from '../components/SkyScene.astro';
-import { monthScene } from '../lib/months';
+import { landmark, landmarks } from '../lib/landmarks';
+import { monthMark, monthScene } from '../lib/months';
 import type { EventFromDB } from '../types/database';
 
 const colors = [
@@ -18,6 +19,7 @@ const colors = [
     ['--line', 'Between one thing and the next'],
 ];
 const months = Array.from({ length: 12 }, (_, i) => i + 1);
+const pages = Object.keys(landmarks) as (keyof typeof landmarks)[];
 const dates = ['2026-12-29', '2027-01-01', '2025-03-04'];
 const sample = (start: string, over: Partial<EventFromDB> = {}) =>
     ({
@@ -107,7 +109,7 @@ const sample = (start: string, over: Partial<EventFromDB> = {}) =>
         </section>
 
         <section>
-            <h2>The calendar's month scenes, at dusk</h2>
+            <h2>A scene for each month, at dusk, and its date mark</h2>
             <ul class="scenes">
                 {
                     months.map((month) => (
@@ -120,7 +122,29 @@ const sample = (start: string, over: Partial<EventFromDB> = {}) =>
                                     class="scene-sky"
                                 />
                             </div>
-                            {monthScene(month).name}
+                            <span class="scene-name">
+                                <svg viewBox="0 0 24 30" width="20" height="25" aria-hidden="true">
+                                    <path class="tail" d={monthMark(month).tail} />
+                                    <path d={monthMark(month).lamp} />
+                                </svg>
+                                {monthScene(month).name}
+                            </span>
+                        </li>
+                    ))
+                }
+            </ul>
+        </section>
+
+        <section>
+            <h2>A landmark for each smaller page, in the morning</h2>
+            <ul class="scenes">
+                {
+                    pages.map((name) => (
+                        <li>
+                            <div class="scene">
+                                <SkyScene place={name} at="2027-01-15T10:00:00+08:00" class="scene-sky" />
+                            </div>
+                            {landmark(name).name}
                         </li>
                     ))
                 }
@@ -171,5 +195,18 @@ const sample = (start: string, over: Partial<EventFromDB> = {}) =>
         justify-items: center;
         gap: 0.4rem;
         font-size: 0.875rem;
+    }
+    .scene-name {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .scene-name svg {
+        fill: var(--violet);
+    }
+    .scene-name .tail {
+        fill: none;
+        stroke: var(--violet);
+        stroke-width: 1.5;
     }
 </style>

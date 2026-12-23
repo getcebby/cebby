@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import SaveEventButton from '../../components/SaveEventButton.astro';
 import EventRow from '../../components/EventRow.astro';
 import SkyScene from '../../components/SkyScene.astro';
+import { monthOf } from '../../lib/sky';
 import CommunityLogo from '../../components/CommunityLogo.astro';
 import EventMap from '../../components/EventMap.astro';
 import { resolveVenue } from '../../data/venues';
@@ -303,7 +304,7 @@ const eventJsonLd = {
 
     {/* The sky this event will have at the moment it starts, with its name in it. */}
     <header class="event-hero">
-        <SkyScene at={event.start_time} class="event-sky" />
+        <SkyScene at={event.start_time} place="month" month={monthOf(Date.parse(event.start_time))} class="event-sky" />
         <div class="event-hero-text">
             <p class="event-when" style={vt('time')}>
                 <time datetime={event.start_time}>
