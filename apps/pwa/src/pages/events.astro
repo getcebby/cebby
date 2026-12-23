@@ -13,6 +13,7 @@ import type { GroupedEvents } from '../utils/events';
 import { getEventsFeed } from '../lib/events-feed';
 import { dayStart, weeksAhead } from '../lib/day-grid';
 import { isOnline } from '../lib/event-row';
+import { agendaEvents } from '../lib/journey';
 import { dayNumber } from '../lib/sky';
 
 import { jsonForScript } from '../lib/safe-html';
@@ -52,10 +53,9 @@ try {
 
 const { happening: happeningEvents = [], recent: recentEvents = [] } = events ?? {};
 
-const byStart = (a: EventFromDB, b: EventFromDB) => Date.parse(a.start_time) - Date.parse(b.start_time);
-const upcoming: EventFromDB[] = Array.from(
-    new Map([...happeningEvents, ...allUpcomingEvents].map((event) => [event.id, event])).values(),
-).sort(byStart);
+const upcoming = agendaEvents(
+    Array.from(new Map([...happeningEvents, ...allUpcomingEvents].map((event) => [event.id, event])).values()),
+);
 const past: EventFromDB[] = recentEvents.slice(0, 6);
 
 // The weeks ahead. A day with something on is tinted.
