@@ -1,6 +1,7 @@
 ---
 interface Props {
-    active?: 'events' | 'calendar' | 'saved';
+    /** 'none' on the homepage, which isn't one of the tabs. */
+    active?: 'events' | 'calendar' | 'saved' | 'none';
 }
 
 const { active = 'events' } = Astro.props;

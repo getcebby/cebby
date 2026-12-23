@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 import SaveEventButton from '../../components/SaveEventButton.astro';
 import EventCard from '../../components/EventCard.astro';
+import SkyScene from '../../components/SkyScene.astro';
 import EventMap from '../../components/EventMap.astro';
 import { resolveVenue } from '../../data/venues';
 import RsvpButton from '../../components/RsvpButton.astro';
@@ -233,7 +234,10 @@ const eventJsonLd = {
         <script is:inline type="application/ld+json" set:html={jsonForScript(eventJsonLd)} />
     </Fragment>
 
-    <main class="mx-auto max-w-2xl px-5 pb-16 pt-safe">
+    {/* The sky this event will have, at the moment it starts. */}
+    <div class="event-sky"><SkyScene at={event.start_time} class="event-sky-scene" /></div>
+
+    <main class="relative mx-auto max-w-2xl px-5 pb-16">
         {/* Top bar — back button + share/save. Sticky so the actions stay
             reachable while reading. No backdrop: the buttons carry their own
             white surface + shadow, matching the floating bottom-dock chrome. */}
@@ -302,6 +306,9 @@ const eventJsonLd = {
                 </div>
             </div>
         </header>
+
+        {/* Room for the skyline. No words: the card below has the facts. */}
+        <div class="event-sky-gap"></div>
 
         {/* Cover photo */}
         {/* VT name on the rounded card wrapper (not the bare img) so the
@@ -816,6 +823,18 @@ const eventJsonLd = {
 </script>
 
 <style>
+    .event-sky {
+        position: absolute;
+        inset: 0 0 auto;
+        height: calc(env(safe-area-inset-top) + 14.5rem);
+    }
+    .event-sky :global(.event-sky-scene) {
+        --land-height: 100px;
+    }
+    .event-sky-gap {
+        height: 6.5rem;
+    }
+
     /* Top-bar chrome entrance — runs once when the detail page loads.
        User-triggered (the tap that opened this event), so it respects
        principle #5 (tactility ON, ambient motion OFF). */
