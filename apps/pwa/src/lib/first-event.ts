@@ -2,12 +2,16 @@
 import type { EventFromDB } from '../types/database';
 import { isOnline } from './event-row';
 
-type PastEvent = Pick<EventFromDB, 'start_time' | 'end_time' | 'location'> & { is_online?: boolean | null };
+type PastEvent = Pick<EventFromDB, 'start_time' | 'end_time' | 'location'> & { format?: string | null };
+
+/** Database rows say it in `format`; `is_online` is what search calls it. */
+const online = ({ location, format }: Pick<PastEvent, 'location' | 'format'>) =>
+    isOnline({ location, is_online: format === 'online' });
 
 /** The next few events someone could walk into. */
 export function startHere(events: EventFromDB[], now = Date.now()): EventFromDB[] {
     return events
-        .filter((event) => event.status === 'published' && Date.parse(event.start_time) > now && !isOnline(event))
+        .filter((event) => event.status === 'published' && Date.parse(event.start_time) > now && !online(event))
         .sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))
         .slice(0, 3);
 }
@@ -34,7 +38,7 @@ export function pastYear(events: PastEvent[]) {
 
     return {
         total: events.length,
-        online: events.filter(isOnline).length,
+        online: events.filter(online).length,
         day: { name, count },
         /** From and to, for the middle half of them. */
         hours: lengths.length < ENOUGH ? null : ([at(0.25), at(0.75)] as [number, number]),

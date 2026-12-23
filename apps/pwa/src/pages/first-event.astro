@@ -40,8 +40,8 @@ Astro.response.headers.set(
     failed ? 'no-store' : 'public, s-maxage=300, max-age=300, stale-while-revalidate=60',
 );
 
-const past = dedupeEvents((year.data ?? []) as unknown as (EventFromDB & { format: string | null })[]);
-const usual = pastYear(past.map((event) => ({ ...event, is_online: event.format === 'online' })));
+const past = dedupeEvents((year.data ?? []) as unknown as EventFromDB[]);
+const usual = pastYear(past);
 const first = startHere(feed?.allUpcomingEvents ?? [], now);
 const topics = topicsOf([...past, ...(feed?.allUpcomingEvents ?? [])], now);
 

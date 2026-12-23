@@ -34,6 +34,19 @@ describe('startHere', () => {
     });
 });
 
+describe('an online event with no place named', () => {
+    const noPlace = { location: null, format: 'online' };
+
+    it('is not one to go to in person', () => {
+        expect(startHere([event(1, '2026-12-26T09:00', noPlace)], now)).toEqual([]);
+    });
+
+    it('counts as online in the past year', () => {
+        const events = Array.from({ length: 20 }, (_, i) => event(i, '2026-05-02T13:00', i < 5 ? noPlace : {}));
+        expect(pastYear(events)?.online).toBe(5);
+    });
+});
+
 describe('pastYear', () => {
     // Fifteen Saturdays and ten Wednesdays, 1:00 PM in Cebu.
     const saturdays = Array.from({ length: 15 }, (_, i) =>
