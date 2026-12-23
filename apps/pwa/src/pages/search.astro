@@ -10,11 +10,27 @@ import { splitRows, toRow } from '../lib/search-rows';
 import type { EventFromDB } from '../types/database';
 import { searchEvents } from '../lib/typesense';
 import type { EventDocument } from '../lib/typesense';
+import { supabase } from '../lib/supabase';
+import { topicsOf } from '../lib/topics';
 
 const url = new URL(Astro.request.url);
 const query = url.searchParams.get('q') || '';
 const page = parseInt(url.searchParams.get('page') || '1');
 const perPage = 20;
+
+// Suggestions come from the last three months and everything ahead.
+const now = Date.now();
+const recentEvents = supabase
+    .from('events')
+    .select('name,start_time')
+    .neq('status', 'hidden')
+    .gte('start_time', new Date(now - 90 * 86_400_000).toISOString())
+    .order('start_time', { ascending: false })
+    .limit(500)
+    .then(({ data, error }) => {
+        if (error) console.error('Search topics:', error);
+        return data ?? [];
+    });
 
 let searchResults: EventDocument[] = [];
 let totalFound = 0;
@@ -31,6 +47,8 @@ if (query.trim()) {
         searchError = 'Search service unavailable';
     }
 }
+
+const topics = topicsOf(await recentEvents, now);
 
 const totalPages = Math.ceil(totalFound / perPage);
 const hasNextPage = page < totalPages;
@@ -95,8 +113,8 @@ const metaDescription = query
                 <h2>Try one of these</h2>
                 <div class="actions">
                     {
-                        ['AI', 'hackathon', 'JavaScript', 'startup', 'design'].map((term) => (
-                            <a href={`/search?q=${term}`} class="btn" data-suggestion={term}>
+                        topics.map((term) => (
+                            <a href={`/search?q=${encodeURIComponent(term)}`} class="btn" data-suggestion={term}>
                                 {term}
                             </a>
                         ))
