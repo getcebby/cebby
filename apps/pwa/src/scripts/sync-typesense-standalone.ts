@@ -174,7 +174,7 @@ async function syncEventsToTypesense() {
         const { data: events, error } = await supabase
             .from("events")
             .select(EVENT_SEARCH_SELECT)
-            .neq("status", "hidden")
+            .not("status", "in", "(hidden,draft)")
             .limit(100_000)
             .order("start_time", { ascending: false });
 
