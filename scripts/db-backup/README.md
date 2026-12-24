@@ -83,6 +83,12 @@ Use this when the project was deleted or its database is unusable.
    ```bash
    npx -y supabase@3.0.0 migration repair --status applied $(cut -d' ' -f1 ~/restore/migrations.txt) --remote=<new-ref> -p <password>
    ```
+   Then let the read-only login see that history again, and give it a password. The dump carries neither:
+   ```sql
+   grant usage on schema supabase_migrations to cebby_reader;
+   grant select on supabase_migrations.schema_migrations to cebby_reader;
+   ```
+   Set the password with `\password cebby_reader` in `psql`.
 5. **Point everything at the new project.**
    - GitHub secrets: `SUPABASE_PROJECT_ID` and `DB_PASSWORD`.
    - The PWA and admin environments: URL, anon key and service-role key.

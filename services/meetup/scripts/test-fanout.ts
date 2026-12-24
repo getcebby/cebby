@@ -1,18 +1,15 @@
 #!/usr/bin/env -S deno run --allow-net --allow-read --allow-env --no-config
 /**
- * One-liner test: trigger the meetup cron fan-out NOW and report results
- * per group. Same call pg_cron would make at the next 15-min boundary,
- * just earlier.
+ * One-liner test: sync every active Meetup group NOW and report results per
+ * group. Same requests the sync-meetup-accounts cron makes, just earlier.
  *
  * Usage:
  *   deno run --allow-net --allow-read --allow-env --no-config \
  *       services/meetup/scripts/test-fanout.ts [--wait=120] [--single=<account_id>]
  *
  * Flags:
- *   --wait=N         seconds to poll for cron responses (default 90)
- *   --single=<id>    invoke just one account directly (skips fan-out RPC).
- *                    Useful for debugging one group without waiting on
- *                    pg_net delivery to all 15.
+ *   --wait=N         seconds to wait for each group (default 90)
+ *   --single=<id>    sync just one group and print the whole response.
  *
  * Reads PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from apps/pwa/.env.
  */
@@ -84,98 +81,52 @@ async function invokeSingle(accountId: string): Promise<void> {
     console.log(body);
 }
 
-// --- fan-out + poll ---
+// --- every active group ---
 
-interface CallRow {
-    response_at: string;
-    status_code: number;
-    body_preview: string;
-}
-
-interface ParsedCall {
-    response_at: string;
-    status_code: number;
-    account_id: string | null;
-    ingested: number | null;
-    raw: string;
-}
-
-function parseBody(body_preview: string): { account_id: string | null; ingested: number | null } {
-    try {
-        const m = body_preview.match(/^\{[^}]*\}/);
-        if (!m) return { account_id: null, ingested: null };
-        const j = JSON.parse(m[0]) as { account_id?: string; ingested?: number };
-        return { account_id: j.account_id ?? null, ingested: j.ingested ?? null };
-    } catch {
-        return { account_id: null, ingested: null };
-    }
-}
-
-async function fanOutAndPoll(): Promise<void> {
-    const startedAt = new Date().toISOString();
-    console.log(`[test-fanout] startedAt=${startedAt}`);
-    console.log(`[test-fanout] calling fan_out_account_syncs(meetup, …)`);
-
-    const { data: count, error: rpcErr } = await supabase.rpc('fan_out_account_syncs', {
-        p_type: 'meetup',
-        p_fn_url: FN_URL,
-    });
-    if (rpcErr) {
-        console.error(`[test-fanout] rpc failed: ${rpcErr.message}`);
+// The cron's own fan-out (private.fan_out_account_syncs) isn't callable through
+// the API, so this makes the same request per group from here.
+async function syncAll(): Promise<void> {
+    const { data: accounts, error } = await supabase
+        .from('accounts')
+        .select('*')
+        .eq('type', 'meetup')
+        .eq('is_active', true);
+    if (error) {
+        console.error(`[test-fanout] could not list the groups: ${error.message}`);
         Deno.exit(1);
     }
-    console.log(`[test-fanout] fan-out enqueued ${count} account(s); polling for ${waitSec}s…\n`);
+    console.log(`[test-fanout] calling ${FN_URL} for ${accounts.length} group(s), up to ${waitSec}s each…\n`);
 
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-    const seen = new Map<string, ParsedCall>();
-    const deadline = Date.now() + waitSec * 1000;
-    while (Date.now() < deadline) {
-        const { data, error } = await supabase
-            .from('recent_ingest_calls')
-            .select('response_at,status_code,body_preview')
-            .gte('response_at', startedAt)
-            .order('response_at', { ascending: true })
-            .limit(50);
-        if (error) {
-            console.error(`[test-fanout] poll error: ${error.message}`);
-            break;
-        }
-        for (const r of (data ?? []) as CallRow[]) {
-            const parsed = parseBody(r.body_preview ?? '');
-            if (!parsed.account_id) continue;
-            if (seen.has(parsed.account_id)) continue;
-            seen.set(parsed.account_id, {
-                response_at: r.response_at,
-                status_code: r.status_code,
-                account_id: parsed.account_id,
-                ingested: parsed.ingested,
-                raw: r.body_preview ?? '',
+    let ok = 0;
+    let totalIngested = 0;
+    await Promise.all(accounts.map(async (account) => {
+        const id = String(account.account_id);
+        try {
+            const res = await fetch(FN_URL, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(account),
+                signal: AbortSignal.timeout(waitSec * 1000),
             });
-            const flag = r.status_code >= 200 && r.status_code < 300 ? '✓' : '✗';
-            const ing = parsed.ingested ?? '?';
-            console.log(`  ${flag} ${parsed.account_id.padEnd(55)} HTTP ${r.status_code}  ingested=${ing}`);
+            const ingested = (await res.json().catch(() => null))?.ingested;
+            if (res.ok) {
+                ok++;
+                totalIngested += ingested ?? 0;
+            }
+            console.log(`  ${res.ok ? '✓' : '✗'} ${id.padEnd(55)} HTTP ${res.status}  ingested=${ingested ?? '?'}`);
+        } catch (e) {
+            console.log(`  ✗ ${id.padEnd(55)} ${e instanceof Error ? e.message : e}`);
         }
-        if (seen.size >= (count as number)) break;
-        await sleep(2000);
-    }
-
-    const total = seen.size;
-    const expected = count as number;
-    const ok = [...seen.values()].filter((r) => r.status_code >= 200 && r.status_code < 300);
-    const totalIngested = ok.reduce((s, r) => s + (r.ingested ?? 0), 0);
+    }));
 
     console.log('');
     console.log('[test-fanout] summary');
-    console.log(`  responses received: ${total}/${expected}${total < expected ? ' (still in flight — re-run with --wait= for longer)' : ''}`);
-    console.log(`  successful (2xx):   ${ok.length}`);
+    console.log(`  successful (2xx):      ${ok}/${accounts.length}`);
     console.log(`  total events ingested: ${totalIngested}`);
-    if (totalIngested === 0) {
+    if (ok > 0 && totalIngested === 0) {
         console.log('');
-        console.log('  All groups returned 0 events. This is normal when Cebu Meetup');
-        console.log('  has no upcoming events across the seeded 15 groups. To verify,');
-        console.log('  open any group page (e.g. https://www.meetup.com/pizzapy-ph/events/)');
-        console.log('  and check whether it lists upcoming events.');
+        console.log('  No events is normal when no group has upcoming ones. To verify, open a');
+        console.log('  group page (e.g. https://www.meetup.com/pizzapy-ph/events/) and check.');
     }
 }
 
@@ -184,5 +135,5 @@ async function fanOutAndPoll(): Promise<void> {
 if (singleAccount) {
     await invokeSingle(singleAccount);
 } else {
-    await fanOutAndPoll();
+    await syncAll();
 }
