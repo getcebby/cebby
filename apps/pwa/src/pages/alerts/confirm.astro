@@ -1,0 +1,31 @@
+---
+export const prerender = true;
+
+import AlertLinkPage from '../../components/AlertLinkPage.astro';
+---
+
+<AlertLinkPage title="Confirm your email" purpose="confirm">
+    <div class="nothing" data-state="ready" hidden>
+        <h2>One more tap</h2>
+        <p>Confirm that <strong data-alert-email></strong> should get the weekly email.</p>
+        <div class="actions">
+            <button type="button" class="btn btn-main" data-alert-action="confirm">Confirm my email</button>
+        </div>
+        <p data-alert-status role="status"></p>
+    </div>
+    <div class="nothing" data-state="confirmed" tabindex="-1" hidden>
+        <h2>You're on the list</h2>
+        <p>Your first email comes on a Monday at 9:00 AM, as soon as there is something new in your topics.</p>
+        <div class="actions"><a href="/events" class="btn btn-main">See what's on now</a></div>
+    </div>
+    <div class="nothing" data-state="used" tabindex="-1" hidden>
+        <h2>This link was already used</h2>
+        <p>If you confirmed before, there is nothing left to do.</p>
+        <div class="actions"><a href="/events" class="btn btn-main">See what's on now</a></div>
+    </div>
+    <div class="nothing" data-state="expired unknown" tabindex="-1" hidden>
+        <h2>This link no longer works</h2>
+        <p>Confirmation links last 48 hours. Sign up again and we'll send a new one.</p>
+        <div class="actions"><a href="/alerts" class="btn btn-main">Sign up again</a></div>
+    </div>
+</AlertLinkPage>

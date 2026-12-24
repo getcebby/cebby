@@ -1,0 +1,28 @@
+---
+export const prerender = true;
+
+import AlertLinkPage from '../../components/AlertLinkPage.astro';
+---
+
+<AlertLinkPage title="Unsubscribe" purpose="unsubscribe">
+    <div class="nothing" data-state="ready" hidden>
+        <h2>Stop the weekly email?</h2>
+        <p>For <strong data-alert-email></strong>.</p>
+        <div class="actions">
+            <button type="button" class="btn btn-main" data-alert-action="unsubscribe">Unsubscribe</button>
+        </div>
+        <p data-alert-status role="status"></p>
+    </div>
+    <div class="nothing" data-state="unsubscribed" tabindex="-1" hidden>
+        <h2>You're unsubscribed</h2>
+        <p>No more weekly emails. We delete your address within 30 days.</p>
+        <div class="actions"><a href="/alerts" class="btn">Sign up again</a></div>
+    </div>
+    <div class="nothing" data-state="expired unknown" tabindex="-1" hidden>
+        <h2>This link no longer works</h2>
+        <p>
+            If you unsubscribed a while ago, your address is already deleted. If the emails still come, use the link in the
+            latest one.
+        </p>
+    </div>
+</AlertLinkPage>

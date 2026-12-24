@@ -1,0 +1,42 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import AlertSignup from '../../components/AlertSignup.astro';
+import AppHeader from '../../components/AppHeader.astro';
+import SEO from '../../components/SEO.astro';
+import { signupState } from '../../lib/alerts';
+
+const { mode, topics } = await signupState();
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const title = 'Weekly email of Cebu tech events — cebby';
+const description = 'One email on Monday with new Cebu tech events in the topics you pick.';
+---
+
+<Layout title={title} showFooter={true}>
+    <Fragment slot="head">
+        <SEO title={title} description={description} noindex={mode !== 'live'} />
+    </Fragment>
+    <AppHeader title="Weekly email" />
+    <main class="page">
+        {
+            mode === 'off' ? (
+                <div class="nothing">
+                    <h2>Sign-ups aren't open right now</h2>
+                    <p>The calendar has every event, and new ones show up in your own.</p>
+                    <div class="actions">
+                        <a href="/calendar#subscribe" class="btn btn-main">
+                            Subscribe to the calendar
+                        </a>
+                    </div>
+                </div>
+            ) : (
+                <section class="split">
+                    <h2>Events worth your time, delivered weekly</h2>
+                    <AlertSignup topics={topics} />
+                </section>
+            )
+        }
+    </main>
+</Layout>

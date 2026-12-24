@@ -2,6 +2,7 @@
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
+import AlertSignup from '../components/AlertSignup.astro';
 import AppHeader from '../components/AppHeader.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
 import EventRow from '../components/EventRow.astro';
@@ -10,6 +11,7 @@ import SEO from '../components/SEO.astro';
 import { resolveVenue } from '../data/venues';
 import type { EventFromDB } from '../types/database';
 import type { GroupedEvents } from '../utils/events';
+import { signupState } from '../lib/alerts';
 import { getEventsFeed } from '../lib/events-feed';
 import { dayStart, weeksAhead } from '../lib/day-grid';
 import { isOnline } from '../lib/event-row';
@@ -29,6 +31,7 @@ let error: any = null;
 let upcomingCount = 0;
 let totalEvents = 0;
 
+const signup = signupState();
 try {
     const feed = await getEventsFeed();
     events = feed.events;
@@ -55,6 +58,8 @@ try {
         past: [],
     };
 }
+
+const alerts = await signup;
 
 const { happening: happeningEvents = [], recent: recentEvents = [] } = events ?? {};
 
@@ -354,6 +359,15 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         </div>
 
         <script is:inline type="application/json" id="nearby-events-data" set:html={jsonForScript(nearbyEventsData)} />
+
+        {
+            alerts.mode === 'live' && (
+                <section class="split weekly" id="weekly-email">
+                    <h2>Events worth your time, delivered weekly</h2>
+                    <AlertSignup topics={alerts.topics} />
+                </section>
+            )
+        }
 
         {
             past.length > 0 && (
@@ -984,6 +998,10 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
     }
     .agenda-end strong {
         color: var(--ink);
+    }
+    .weekly {
+        margin-top: clamp(3.5rem, 8vw, 6rem);
+        scroll-margin-top: 1.5rem;
     }
     .past {
         margin-block: clamp(3.5rem, 8vw, 6rem) 3rem;
