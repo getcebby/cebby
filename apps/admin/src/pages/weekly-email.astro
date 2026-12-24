@@ -1,0 +1,169 @@
+---
+import AdminLayout from '../layouts/AdminLayout.astro';
+import { supabase } from '../lib/supabase';
+
+export const prerender = false;
+
+interface Metrics {
+    mode: 'off' | 'test' | 'live';
+    active: number;
+    pending: number;
+    suppressed: number;
+    confirmed_30d: number;
+    unsubscribed_30d: number;
+    unsubscribe_rate_30d: number | null;
+    confirmations_failed: number;
+    next_digest: { emails: number; nothing_new: number };
+    topics: { name: string; subscribers: number }[];
+    weeks: { week_start: string; sent: number; nothing_new: number; failed: number; unsettled: number; last_error: string | null }[];
+}
+interface EventRow {
+    id: number;
+    name: string;
+    start_time: string;
+    event_tags: { tag_id: number; source: string }[];
+}
+
+const LIMIT = 150;
+const [metricsResult, topicsResult, eventsResult] = await Promise.all([
+    supabase.rpc('event_alert_metrics'),
+    supabase.from('tags').select('id, name').eq('kind', 'topic').eq('is_canonical', true).order('name'),
+    supabase
+        .from('events')
+        .select('id, name, start_time, event_tags(tag_id, source)')
+        .eq('status', 'published')
+        .gt('start_time', new Date().toISOString())
+        .order('start_time')
+        .limit(LIMIT),
+]);
+const metrics = metricsResult.data as Metrics | null;
+const topics = (topicsResult.data ?? []) as { id: number; name: string }[];
+const events = (eventsResult.data ?? []) as unknown as EventRow[];
+const problem = metricsResult.error ?? topicsResult.error ?? eventsResult.error;
+
+const topicIds = new Set(topics.map((topic) => topic.id));
+const set = (event: EventRow, tagId: number) => event.event_tags.some((t) => t.tag_id === tagId && t.source === 'manual');
+const untagged = events.filter((event) => !event.event_tags.some((t) => t.source === 'manual' && topicIds.has(t.tag_id))).length;
+
+const MODES = {
+    off: 'Off. The site shows no form, and nothing is sent.',
+    test: 'Test. Only the test addresses can sign up and get email.',
+    live: 'Live. Anyone can sign up.',
+};
+const when = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+const flashType = Astro.url.searchParams.get('flash');
+const flashMessage = Astro.url.searchParams.get('msg');
+---
+
+<AdminLayout title="Weekly email">
+    <h1 class="text-2xl font-bold">Weekly email</h1>
+    {metrics && <p class="mt-1 mb-6 text-sm text-gray-500">{MODES[metrics.mode]}</p>}
+
+    {
+        flashMessage && (
+            <div
+                class={`mb-6 rounded border px-4 py-3 text-sm ${
+                    flashType === 'error'
+                        ? 'border-rose-200 bg-rose-50 text-rose-800'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                }`}
+            >
+                {flashMessage}
+            </div>
+        )
+    }
+    {
+        problem && (
+            <div class="mb-6 rounded border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{problem.message}</div>
+        )
+    }
+
+    {
+        metrics && (
+            <section class="card mb-8 grid gap-6 text-sm md:grid-cols-3">
+                <div>
+                    <h2 class="mb-2 font-semibold">Subscribers</h2>
+                    <p>{metrics.active} confirmed</p>
+                    <p>{metrics.pending} waiting to confirm</p>
+                    <p>{metrics.suppressed} stopped after a bounce or complaint</p>
+                    <p class="mt-2 text-gray-500">
+                        Last 30 days: {metrics.confirmed_30d} joined, {metrics.unsubscribed_30d} left
+                        {metrics.unsubscribe_rate_30d !== null && ` (${metrics.unsubscribe_rate_30d}%)`}
+                    </p>
+                    {metrics.confirmations_failed > 0 && (
+                        <p class="text-rose-800">{metrics.confirmations_failed} confirmations couldn't be sent</p>
+                    )}
+                </div>
+                <div>
+                    <h2 class="mb-2 font-semibold">By topic</h2>
+                    {metrics.topics.map((topic) => (
+                        <p>
+                            {topic.name}: {topic.subscribers}
+                        </p>
+                    ))}
+                </div>
+                <div>
+                    <h2 class="mb-2 font-semibold">Digests</h2>
+                    <p>
+                        If it went out now: {metrics.next_digest.emails} emails, {metrics.next_digest.nothing_new} with nothing
+                        new
+                    </p>
+                    {metrics.weeks.map((week) => (
+                        <p class={week.failed > 0 ? 'text-rose-800' : ''}>
+                            {week.week_start}: {week.sent} sent, {week.nothing_new} with nothing new, {week.failed} failed
+                            {week.unsettled > 0 && `, ${week.unsettled} not settled`}
+                            {week.last_error && ` (${week.last_error})`}
+                        </p>
+                    ))}
+                </div>
+            </section>
+        )
+    }
+
+    <h2 class="text-lg font-bold">Topics of upcoming events</h2>
+    <p class="mt-1 mb-4 text-sm text-gray-500">
+        An event goes in the email only when it has a topic here. {untagged} of {events.length} have none.
+        {events.length === LIMIT && ` This lists the next ${LIMIT}.`}
+    </p>
+    {
+        events.length > 0 && (
+            <form method="POST" action="/api/events/topics" class="card overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <tbody>
+                        {events.map((event) => (
+                            <tr class="border-b border-gray-100 align-top">
+                                <td class="py-3 pr-6">
+                                    <input type="hidden" name="event_id" value={event.id} />
+                                    <a href={`/events/${event.id}`} class="font-semibold hover:underline">
+                                        {event.name}
+                                    </a>
+                                    <div class="text-xs text-gray-500">{when.format(new Date(event.start_time))}</div>
+                                </td>
+                                <td class="py-3">
+                                    <div class="flex flex-wrap gap-x-4 gap-y-1">
+                                        {topics.map((topic) => (
+                                            <label class="flex items-center gap-1.5">
+                                                <input
+                                                    type="checkbox"
+                                                    name="topic"
+                                                    value={`${event.id}:${topic.id}`}
+                                                    checked={set(event, topic.id)}
+                                                />
+                                                {topic.name}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+                <button type="submit" class="btn-primary mt-4">
+                    Save topics
+                </button>
+            </form>
+        )
+    }
+</AdminLayout>

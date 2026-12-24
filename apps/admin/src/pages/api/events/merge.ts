@@ -153,6 +153,13 @@ export const POST: APIRoute = async ({ request, redirect }) => {
         .eq('event_id', duplicateEventId);
     if (slugsErr) return redirectWith(redirect, returnTo, 'error', slugsErr.message);
 
+    // Deleting the duplicate would also delete who was already emailed about it, and its topics.
+    const { error: alertsErr } = await supabase.rpc('event_alert_merge_event', {
+        p_from: duplicateEventId,
+        p_into: targetEventId,
+    });
+    if (alertsErr) return redirectWith(redirect, returnTo, 'error', alertsErr.message);
+
     const { error: deleteErr } = await supabase
         .from('events')
         .delete()
