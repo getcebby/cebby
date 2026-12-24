@@ -26,7 +26,7 @@ afterEach(() => {
     fetchStub = null;
 });
 
-const URL1 = 'https://graph.facebook.com/v21.0/123/events?access_token=t';
+const URL1 = 'https://graph.facebook.com/v25.0/123/events?access_token=t';
 const e1 = { id: '1', name: 'One' };
 const e2 = { id: '2', name: 'Two' };
 
@@ -112,7 +112,7 @@ describe('classifyGraphError', () => {
     it('drops the page token when a network error quotes the URL', () => {
         const err = new TypeError(`error sending request for url (${URL1}&format=json)`);
         expect(classifyGraphError(err).detail).toBe(
-            'error sending request for url (https://graph.facebook.com/v21.0/123/events?access_token=REDACTED&format=json)',
+            'error sending request for url (https://graph.facebook.com/v25.0/123/events?access_token=REDACTED&format=json)',
         );
     });
 

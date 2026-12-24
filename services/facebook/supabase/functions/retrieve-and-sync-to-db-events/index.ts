@@ -7,6 +7,7 @@
 //   v3 — 2026-11-03: partner/watched finding metadata; Graph API errors no longer read as 0 events
 //   v4 — 2026-11-05: partner pages sync only events that haven't ended
 //   v5 — 2026-12-24: ask Graph whether an event is online instead of guessing from coordinates
+//   v6 — 2026-12-24: Graph API v21.0 → v25.0
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { scrapeFbEventFromFbid } from '../_shared/fb-event-scraper/index.ts';
 import { classifyWatchListError, listWatchedPageEvents, watchEventsUrl } from '../_shared/watch-list.ts';
@@ -24,6 +25,7 @@ import { findingMetadata, type FindingRun } from '@service/core/supabase/shared/
 import { recordServiceHealthEvent } from '@service/core/supabase/shared/service-health.ts';
 import { buildIngestFromFbEvent } from '../_shared/events.ts';
 import { classifyGraphError, fetchGraphEvents, withoutEndedEvents } from '../_shared/graph-events.ts';
+import { GRAPH_API_VERSION } from '../_shared/graph-version.ts';
 import { FacebookEvent } from '../_shared/types.ts';
 import { FacebookOrganizerHost, resolveFacebookOrganizerHosts } from '../_shared/organizers.ts';
 
@@ -400,7 +402,7 @@ async function processEvents(account: Account, run: FindingRun) {
         'place{name,location{city,region,country,country_code,latitude,longitude}},' +
         'cohosts';
     const url =
-        `https://graph.facebook.com/v21.0/${pageId}/events?fields=${fields}&access_token=${token}&format=json&method=get`;
+        `https://graph.facebook.com/${GRAPH_API_VERSION}/${pageId}/events?fields=${fields}&access_token=${token}&format=json&method=get`;
 
     run.line = 'partner_pages';
     let events: FacebookEvent[];
