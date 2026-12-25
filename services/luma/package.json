@@ -4,7 +4,7 @@
   "description": "Luma event scraper — pulls events from lu.ma calendars and individual event pages via JSON-LD",
   "main": "index.js",
   "scripts": {
-    "test": "deno test --no-config --node-modules-dir=none --import-map=supabase/functions/import_map.json tests/",
+    "test": "deno test --allow-env=LUMA_INCLUDE_PAST --no-config --node-modules-dir=none --import-map=supabase/functions/import_map.json tests/",
     "deploy": "npx supabase functions deploy"
   },
   "keywords": [],

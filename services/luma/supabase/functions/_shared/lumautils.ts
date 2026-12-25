@@ -86,17 +86,21 @@ interface NextDataCalendar {
     geo_country?: string | null;
 }
 
+interface NextDataPageData {
+    event?: NextDataEvent;
+    calendar?: NextDataCalendar;
+    featured_items?: Array<{ event: NextDataEvent; calendar?: NextDataCalendar }>;
+    has_upcoming_events?: boolean;
+    description_mirror?: { content?: NextDataDescriptionMirrorNode[] };
+    hosts?: NextDataHostWrapper[];
+}
+
 interface NextData {
     props?: {
         pageProps?: {
-            initialData?: {
-                data?: {
-                    event?: NextDataEvent;
-                    calendar?: NextDataCalendar;
-                    featured_items?: Array<{ event: NextDataEvent; calendar?: NextDataCalendar }>;
-                    description_mirror?: { content?: NextDataDescriptionMirrorNode[] };
-                    hosts?: NextDataHostWrapper[];
-                };
+            /** Calendars without a vanity slug carry their data here directly, not under `data`. */
+            initialData?: Pick<NextDataPageData, 'calendar' | 'featured_items' | 'has_upcoming_events'> & {
+                data?: NextDataPageData;
                 user?: {
                     api_id: string;
                     name: string;
@@ -455,6 +459,18 @@ export async function probeLumaEventPage(eventUrlOrPath: string): Promise<LinkPr
 // --- Public: list events from a calendar (server-rendered) ----------------------
 
 /**
+ * A calendar page's data. Calendars with a vanity slug (luma.com/DEVCONCebu)
+ * nest it under initialData.data; calendars without one (luma.com/calendar/cal-...)
+ * put it on initialData itself. The second only counts when it names a calendar,
+ * so an unfamiliar page is still reported as not read.
+ */
+function calendarPageData(nextData: NextData | null): NextDataPageData | undefined {
+    const initialData = nextData?.props?.pageProps?.initialData;
+    if (initialData?.data) return initialData.data;
+    return initialData?.calendar?.api_id ? initialData : undefined;
+}
+
+/**
  * Extract upcoming-event refs from a Luma calendar page (e.g. luma.com/awsugcebu).
  * Returns slim event records — call fetchLumaEvent(slug) per item to get full
  * details (description_mirror is only on the event detail page).
@@ -465,16 +481,16 @@ async function fetchCalendarEventStubs(calendarPath: string): Promise<StubListin
     if (page.failure) return { pageRead: false, stubs: [], readError: page.failure };
 
     const nextData = parseNextData(page.html);
-    const pageData = nextData?.props?.pageProps?.initialData?.data;
+    const pageData = calendarPageData(nextData);
     if (!pageData) {
-        console.warn(`[luma] no initialData.data on calendar page ${url}`);
-        return unexpected(`calendar ${calendarPath}: no initialData.data`);
+        console.warn(`[luma] no calendar data on calendar page ${url}`);
+        return unexpected(`calendar ${calendarPath}: no calendar data`);
     }
 
     // Distinguish "calendar genuinely empty" from "extraction maybe broken"
     // by surfacing Luma's own has_upcoming_events flag — clearer log story
     // when an active account's calendar happens to be between events.
-    const hasUpcoming = (pageData as { has_upcoming_events?: boolean }).has_upcoming_events;
+    const hasUpcoming = pageData.has_upcoming_events;
     if (hasUpcoming === false) {
         console.log(`[luma] calendar ${calendarPath} — Luma reports no upcoming events`);
         return { pageRead: true, stubs: [] };

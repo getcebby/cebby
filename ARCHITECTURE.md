@@ -205,10 +205,10 @@ supabase/functions/
 └── import_map.json
 ```
 
-**Account shape**: a Luma account row has `type='luma'`, `is_active=true`, and `account_details` JSON with `{ "path": "awsugcebu", "label": "AWS User Group Cebu" }`. The `path` is either a calendar slug (e.g. `goab`, `awsugcebu`) or a user handle path (e.g. `user/lisksea`) — both are supported via different code paths. `access_token`/`page_access_token` columns are unused for Luma (no auth needed).
+**Account shape**: a Luma account row has `type='luma'`, `is_active=true`, and `account_details` JSON with `{ "path": "awsugcebu", "label": "AWS User Group Cebu" }`. The `path` is a calendar slug (e.g. `goab`, `awsugcebu`), a calendar id path for calendars without a slug (e.g. `calendar/cal-Lm0SKVpU87TpADs`), or a user handle path (e.g. `user/lisksea`) — calendars and users go through different code paths. `access_token`/`page_access_token` columns are unused for Luma (no auth needed).
 
 **Two ingestion paths** based on the `path` shape:
-1. **Calendar slugs** — server-rendered. Events come from `__NEXT_DATA__.props.pageProps.initialData.data.featured_items` directly.
+1. **Calendars** — server-rendered. Events come from `__NEXT_DATA__`: `props.pageProps.initialData.data.featured_items` when the calendar has a slug, `props.pageProps.initialData.featured_items` when it doesn't (`calendar/cal-…`).
 2. **`user/{handle}` paths** — client-rendered. Extracts `user.api_id` from the page, then hits `https://api2.luma.com/user/profile/events-hosting?period=future&user_api_id=…` for the event list.
 
 **Dedup**: `events.source_id` stores Luma's stable `api_id` (e.g. `evt-DGc0j5LmlqV1z`). Survives slug renames.
