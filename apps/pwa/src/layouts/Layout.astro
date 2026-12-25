@@ -302,9 +302,9 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                 overflow-x: hidden;
                 /* Enable vertical scrolling */
                 overflow-y: auto;
-                /* Add safe padding for mobile devices */
+                /* Add safe padding for mobile devices. None at the bottom: it would show
+                   as a strip of ground below the sea. The footer keeps clear by itself. */
                 padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
