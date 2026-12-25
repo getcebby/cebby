@@ -1,13 +1,13 @@
 /**
  * The weekly email, on the server. Rules and limits live in the database functions
- * (services/core/supabase/migrations/20261224030000_event_alerts.sql); this passes requests on.
+ * (services/core/supabase/migrations/20261224030000_event_alerts.sql and later ones); this passes requests on.
  */
 import { createClient } from '@supabase/supabase-js';
 import { PUBLIC_SUPABASE_URL } from 'astro:env/client';
 import { SUPABASE_SERVICE_ROLE_KEY } from 'astro:env/server';
 
 /** What people agree to when they sign up. Change it when the form's wording or the privacy page's changes. */
-export const CONSENT_VERSION = '2026-12-24';
+export const CONSENT_VERSION = '2026-12-25';
 
 export interface Topic {
     id: number;
@@ -91,6 +91,7 @@ export const subscribe: Handler = async (body, request) => {
         p_tag_ids: topicIds(body.topics),
         p_ip: request.headers.get('cf-connecting-ip'),
         p_consent_version: CONSENT_VERSION,
+        p_last_minute: body.lastMinute === true,
     });
     const status: Record<string, number> = { ok: 200, invalid: 400, slow_down: 429, busy: 503, closed: 503 };
     return reply({ state }, status[state] ?? 500);
@@ -105,7 +106,11 @@ export function withToken(name: string, args: (body: Record<string, unknown>) =>
     };
 }
 
-export const setTopics = withToken('event_alert_set_topics', (body) => ({ p_tag_ids: topicIds(body.topics) }));
+export const setTopics = withToken('event_alert_set_topics', (body) => ({
+    p_tag_ids: topicIds(body.topics),
+    // Null leaves the choice as it is.
+    p_last_minute: typeof body.lastMinute === 'boolean' ? body.lastMinute : null,
+}));
 export const confirm = withToken('event_alert_confirm');
 export const unsubscribe = withToken('event_alert_unsubscribe');
 export const lookUp = withToken('event_alert_link', (body) => ({ p_purpose: String(body.purpose) }));

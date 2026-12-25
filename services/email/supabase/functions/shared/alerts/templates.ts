@@ -1,4 +1,4 @@
-/** The two emails: "confirm your address" and the weekly digest, each as HTML and plain text. */
+/** The emails: "confirm your address", the weekly digest and the last-minute one, each as HTML and plain text. */
 
 export interface DigestEvent {
     id: number;
@@ -85,23 +85,26 @@ const H1 = 'margin:0 0 12px;font-size:26px;line-height:1.15;font-weight:800;lett
 const BUTTON = 'display:inline-block;padding:13px 24px;border-radius:999px;background:#7e22ce;color:#ffffff;font-weight:700;text-decoration:none';
 const LINK = 'color:#7e22ce;font-weight:700';
 
-export function confirmationEmail(input: { token: string; topics: string[]; siteUrl: string }): Content {
+export function confirmationEmail(input: { token: string; topics: string[]; lastMinute: boolean; siteUrl: string }): Content {
     // After the #, so the token never reaches a server log or an analytics page view.
     const url = `${input.siteUrl}/alerts/confirm#${input.token}`;
     const topics = list(input.topics);
+    const late = input.lastMinute
+        ? ' You also asked for a last-minute email, two a week at most, when an event is less than three days away.'
+        : '';
     return {
         subject: 'Confirm your weekly Cebu tech events email',
         html: page(
             'One tap, and the first one comes on a Monday.',
             `<h1 style="${H1}">Confirm your email</h1>
-<p style="margin:0 0 20px">You asked for one email a week with new Cebu tech events about ${escapeHtml(topics)}. It comes on Mondays at 9:00 AM, and only when there is something new.</p>
+<p style="margin:0 0 20px">You asked for one email a week with new Cebu tech events about ${escapeHtml(topics)}. It comes on Mondays at 9:00 AM, and only when there is something new.${late}</p>
 <p style="margin:0 0 20px"><a href="${escapeHtml(url)}" style="${BUTTON}">Confirm my email</a></p>
 <p style="margin:0;color:#4d5678">The link works for 48 hours.</p>`,
             `<p style="margin:0">Didn't ask for this? Ignore it, and you won't get the weekly email.</p>`,
         ),
         text: `Confirm your email
 
-You asked for one email a week with new Cebu tech events about ${topics}. It comes on Mondays at 9:00 AM, and only when there is something new.
+You asked for one email a week with new Cebu tech events about ${topics}. It comes on Mondays at 9:00 AM, and only when there is something new.${late}
 
 Confirm here (the link works for 48 hours):
 ${url}
@@ -113,6 +116,8 @@ Didn't ask for this? Ignore it, and you won't get the weekly email.
 
 export function digestEmail(input: {
     events: DigestEvent[];
+    lastMinute?: boolean;
+    /** The Monday, or the day of a last-minute email. */
     weekStart: string;
     manageToken: string;
     unsubscribeToken: string;
@@ -127,12 +132,23 @@ export function digestEmail(input: {
         when: whenLine(event.start_time, event.end_time, input.weekStart),
         place: event.format === 'online' ? 'Online' : event.place ? oneLine(event.place) : 'Place not announced',
         hosts: list(event.hosts.map(oneLine)),
-        topics: event.topics.join(', '),
+        topics: event.topics.join(', ') || 'No topic yet',
         source: SOURCES[event.source] ?? 'the source',
         sourceUrl: event.source_url,
     }));
-    const count = events.length === 1 ? '1 new Cebu tech event' : `${events.length} new Cebu tech events`;
-    const subject = events.length === 1 ? `New: ${events[0].name}` : `${count}, starting with ${events[0].name}`;
+    const count = input.lastMinute
+        ? events.length === 1 ? 'An event coming up soon' : `${events.length} events coming up soon`
+        : events.length === 1 ? '1 new Cebu tech event' : `${events.length} new Cebu tech events`;
+    const subject = events.length > 1
+        ? `${count}, starting with ${events[0].name}`
+        : `${input.lastMinute ? 'Coming up soon' : 'New'}: ${events[0].name}`;
+    const intro = input.lastMinute
+        ? `${events.length === 1 ? 'It starts' : 'They start'} in the next three days. Times are in Philippine time (PHT).`
+        : 'In the topics you follow. Times are in Philippine time (PHT).';
+    const why = input.lastMinute
+        ? 'You get this because you asked for last-minute events at getcebby.com. We send two a week at most.'
+        : 'You get this because you signed up at getcebby.com.';
+    const change = input.lastMinute ? 'Change topics or stop last-minute emails' : 'Change topics';
 
     const rows = events.map((e) => `<div style="padding:18px 0;border-top:1px solid #d6dbea">
 <p style="margin:0 0 4px;font-size:14px;font-weight:700;color:#4d5678">${escapeHtml(e.when)}</p>
@@ -148,14 +164,14 @@ export function digestEmail(input: {
         html: page(
             events.map((e) => e.name).join(', ').slice(0, 140),
             `<h1 style="${H1}">${count}</h1>
-<p style="margin:0 0 20px;color:#4d5678">In the topics you follow. Times are in Philippine time (PHT).</p>
+<p style="margin:0 0 20px;color:#4d5678">${intro}</p>
 ${rows}
 <p style="margin:24px 0 0"><a href="${escapeHtml(siteUrl)}/events" style="${BUTTON}">See all events</a></p>`,
-            `<p style="margin:0 0 8px">You get this because you signed up at getcebby.com. Details can change, so check the host's page before you go.</p>
-<p style="margin:0"><a href="${escapeHtml(manage)}" style="${LINK}">Change topics</a> &nbsp; <a href="${escapeHtml(unsubscribe)}" style="${LINK}">Unsubscribe</a></p>`,
+            `<p style="margin:0 0 8px">${why} Details can change, so check the host's page before you go.</p>
+<p style="margin:0"><a href="${escapeHtml(manage)}" style="${LINK}">${change}</a> &nbsp; <a href="${escapeHtml(unsubscribe)}" style="${LINK}">Unsubscribe</a></p>`,
         ),
         text: `${count}
-In the topics you follow. Times are in Philippine time (PHT).
+${intro}
 
 ${events.map((e) => [
             e.name, e.when, e.place, e.hosts && `By ${e.hosts}`, `${e.topics}, via ${e.source}`,
@@ -164,8 +180,8 @@ ${events.map((e) => [
 
 See all events: ${siteUrl}/events
 
-You get this because you signed up at getcebby.com. Details can change, so check the host's page before you go.
-Change topics: ${manage}
+${why} Details can change, so check the host's page before you go.
+${change}: ${manage}
 Unsubscribe: ${unsubscribe}
 `,
     };

@@ -1,6 +1,6 @@
 /** The sign-up form, and the pages the emails link to. */
 
-type Answer = { state: string; email?: string; topics?: number[]; next_token?: string };
+type Answer = { state: string; email?: string; topics?: number[]; last_minute?: boolean; next_token?: string };
 
 async function post(path: string, body: unknown): Promise<Answer> {
     try {
@@ -20,6 +20,9 @@ const PICK_ONE = 'Pick at least one topic.';
 
 const checked = (root: HTMLElement) =>
     [...root.querySelectorAll<HTMLInputElement>('input[name="topics"]:checked')].map((input) => Number(input.value));
+
+const lastMinute = (root: HTMLElement) =>
+    root.querySelector<HTMLInputElement>('input[name="last_minute"]')?.checked ?? false;
 
 /** Runs an action with its button off, so a second tap can't send it twice. */
 async function whileBusy(button: HTMLButtonElement, action: () => Promise<void>) {
@@ -52,7 +55,12 @@ for (const form of document.querySelectorAll<HTMLFormElement>('[data-alert-signu
         status.textContent = '';
         void whileBusy(button, async () => {
             const data = new FormData(form);
-            const { state } = await post('subscribe', { email: data.get('email'), website: data.get('website'), topics });
+            const { state } = await post('subscribe', {
+                email: data.get('email'),
+                website: data.get('website'),
+                topics,
+                lastMinute: lastMinute(form),
+            });
             if (state !== 'ok') {
                 status.textContent = SIGNUP_PROBLEMS[state] ?? TRY_AGAIN;
                 return;
@@ -85,6 +93,9 @@ if (page) {
         for (const input of page.querySelectorAll<HTMLInputElement>('input[name="topics"]')) {
             input.checked = answer.topics?.includes(Number(input.value)) ?? false;
         }
+        for (const input of page.querySelectorAll<HTMLInputElement>('input[name="last_minute"]')) {
+            input.checked = answer.last_minute ?? false;
+        }
     };
     const act = async (path: string) => {
         const answer = await post(path, { token });
@@ -115,12 +126,12 @@ if (page) {
         }
         status.textContent = '';
         void whileBusy(topicsForm.querySelector<HTMLButtonElement>('button[type="submit"]')!, async () => {
-            const answer = await post('preferences', { token, topics });
+            const answer = await post('preferences', { token, topics, lastMinute: lastMinute(topicsForm) });
             if (answer.state === 'saved' && answer.next_token) {
                 // The link from the email is spent. This one keeps the open page working, also after a reload.
                 token = answer.next_token;
                 history.replaceState(null, '', `#${token}`);
-                status.textContent = 'Saved. Your next email uses these topics.';
+                status.textContent = 'Saved. Your next email uses these choices.';
             } else if (answer.state === 'error') {
                 status.textContent = TRY_AGAIN;
             } else {

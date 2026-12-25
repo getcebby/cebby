@@ -7,6 +7,7 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ rpc }) }));
 
 const { signupState } = await import('../src/lib/alerts');
 const subscribe = (await import('../src/pages/api/alerts/subscribe')).POST;
+const preferences = (await import('../src/pages/api/alerts/preferences')).POST;
 const confirm = (await import('../src/pages/api/alerts/confirm')).POST;
 
 const TOKEN = 'a'.repeat(64);
@@ -49,7 +50,15 @@ describe('POST /api/alerts/subscribe', () => {
             p_tag_ids: [5],
             p_ip: '203.0.113.9',
             p_consent_version: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+            p_last_minute: false,
         });
+    });
+    it('passes on the last-minute choice only when it is ticked', async () => {
+        answers('ok');
+        await call(subscribe, { email: 'ana@example.com', topics: [5], lastMinute: true });
+        expect(rpc.mock.calls[0][1].p_last_minute).toBe(true);
+        await call(subscribe, { email: 'ana@example.com', topics: [5], lastMinute: 'yes' });
+        expect(rpc.mock.calls[1][1].p_last_minute).toBe(false);
     });
     it('refuses what a form on another site could send', async () => {
         const response = await call(subscribe, '{"email":"ana@example.com","topics":[5]}', { 'Content-Type': 'text/plain' });
@@ -70,6 +79,16 @@ describe('POST /api/alerts/subscribe', () => {
         const response = await call(subscribe, { email: 'ana@example.com', topics: [5] });
         expect(response.status).toBe(500);
         expect(await response.text()).toBe('{"state":"error"}');
+    });
+});
+
+describe('POST /api/alerts/preferences', () => {
+    it('leaves the last-minute choice alone when the page does not send one', async () => {
+        answers({ state: 'saved' });
+        await call(preferences, { token: TOKEN, topics: [5] });
+        expect(rpc).toHaveBeenCalledWith('event_alert_set_topics', { p_token: TOKEN, p_tag_ids: [5], p_last_minute: null });
+        await call(preferences, { token: TOKEN, topics: [5], lastMinute: false });
+        expect(rpc.mock.calls[1][1].p_last_minute).toBe(false);
     });
 });
 

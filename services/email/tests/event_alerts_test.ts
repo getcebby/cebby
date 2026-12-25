@@ -102,6 +102,22 @@ describe('a run', () => {
         });
         expect(await runEventAlerts('confirmations', { ...t.deps, now: () => clock })).toMatchObject({ sent: 1, deferred: 1 });
     });
+    it('claims and reports last-minute emails as their own kind', async () => {
+        const calls: any[] = [];
+        const batch = [[{ digest_id: REF, email: 'a@b.c', week_start: '2027-01-07', events: [event], manage_token: 'm', unsubscribe_token: 'u' }]];
+        const result = await runEventAlerts('last_minute', {
+            rpc: (name: string, args: any) => {
+                calls.push([name, args.p_kind ?? args.p_digest_id]);
+                return Promise.resolve(name.includes('claim') ? batch.shift() ?? [] : null);
+            },
+            send: () => Promise.resolve({ outcome: 'sent', providerId: 'p' }),
+            siteUrl: 'https://x.test', unsubscribeUrl: 'https://fn.test/u', pause: () => Promise.resolve(),
+        });
+        expect(result).toMatchObject({ sent: 1 });
+        expect(calls).toEqual([
+            ['event_alert_claim_digests', 'last_minute'], ['event_alert_finish_digest', REF], ['event_alert_claim_digests', 'last_minute'],
+        ]);
+    });
     it('gives mail apps a one-click unsubscribe', async () => {
         let sent: any;
         const t = deps(
@@ -145,11 +161,29 @@ describe('the emails', () => {
         expect(text).not.toContain('\nBcc:');
     });
     it('asks to confirm, and says how to do nothing', () => {
-        const { html, text } = confirmationEmail({ token: 't0k', topics: ['Web3', 'Design', 'Mobile'], siteUrl: 'https://www.getcebby.com' });
+        const { html, text } = confirmationEmail({ token: 't0k', topics: ['Web3', 'Design', 'Mobile'], lastMinute: false, siteUrl: 'https://www.getcebby.com' });
         for (const part of [html, text]) {
             expect(part).toContain('https://www.getcebby.com/alerts/confirm#t0k');
             expect(part).toContain('Web3, Design and Mobile');
             expect(part).toContain('Ignore it');
+            expect(part).not.toContain('last-minute');
+        }
+    });
+    it('names the last-minute email when someone asked for it', () => {
+        const { html, text } = confirmationEmail({ token: 't', topics: ['Web3'], lastMinute: true, siteUrl: 'https://x.test' });
+        for (const part of [html, text]) expect(part).toContain('last-minute email, two a week at most');
+    });
+    it('says why a last-minute email came, and what has no topic', () => {
+        const mail = digestEmail({
+            events: [{ ...event, topics: [] }], lastMinute: true, weekStart: '2027-01-07', manageToken: 'm', unsubscribeToken: 'u',
+            siteUrl: 'https://www.getcebby.com',
+        });
+        expect(mail.subject).toBe('Coming up soon: Cebu AI Night');
+        for (const part of [mail.html, mail.text]) {
+            for (const want of ['An event coming up soon', 'It starts in the next three days', 'No topic yet', 'two a week at most',
+                'stop last-minute emails', '/alerts/manage#m', '/alerts/unsubscribe#u']) {
+                expect(part).toContain(want);
+            }
         }
     });
 });

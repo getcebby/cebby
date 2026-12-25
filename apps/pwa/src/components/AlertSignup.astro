@@ -1,6 +1,7 @@
 ---
 /** The weekly email's sign-up form. The page around it gives the heading. */
 import type { Topic } from '../lib/alerts';
+import LastMinuteChoice from './LastMinuteChoice.astro';
 import TopicPicker from './TopicPicker.astro';
 
 interface Props {
@@ -17,6 +18,7 @@ const { topics } = Astro.props;
     </p>
     <form data-alert-signup>
         <TopicPicker topics={topics} legend="Topics" />
+        <LastMinuteChoice />
         <label class="signup-email">
             <span>Email</span>
             <input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" />
@@ -25,7 +27,7 @@ const { topics } = Astro.props;
         <input type="text" name="website" class="signup-trap" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <button type="submit" class="btn btn-main">Send me the weekly email</button>
         <p class="signup-note">
-            We use your address only for this email, and every one has an unsubscribe link. <a href="/privacy#weekly-email"
+            We use your address only for these emails, and every one has an unsubscribe link. <a href="/privacy#weekly-email"
                 >How we handle it</a
             >.
         </p>

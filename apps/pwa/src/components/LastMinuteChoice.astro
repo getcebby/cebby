@@ -1,0 +1,43 @@
+---
+/** The tick box for last-minute emails, on the sign-up form and the page that changes it. */
+---
+
+<label class="late">
+    <input type="checkbox" name="last_minute" />
+    <span>
+        <strong>Also email me about last-minute events</strong>
+        <span>
+            When one is less than three days away and wasn't in your Monday email. Two a week at most. May include events
+            we haven't given a topic yet.
+        </span>
+    </span>
+</label>
+
+<style>
+    .late {
+        display: flex;
+        gap: 0.75rem;
+        max-width: 34rem;
+        text-align: left;
+        line-height: 1.5;
+        cursor: pointer;
+    }
+    input {
+        flex: none;
+        width: 1.375rem;
+        height: 1.375rem;
+        margin-top: 0.1rem;
+        accent-color: #7e22ce;
+    }
+    input:focus-visible {
+        outline: 3px solid var(--focus, #7e22ce);
+        outline-offset: 3px;
+    }
+    strong,
+    span span {
+        display: block;
+    }
+    span span {
+        font-size: 0.875rem;
+    }
+</style>

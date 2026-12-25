@@ -15,7 +15,7 @@ export interface RunDeps {
     pause?: (ms: number) => Promise<void>;
 }
 
-export type Action = 'confirmations' | 'digests';
+export type Action = 'confirmations' | 'digests' | 'last_minute';
 export type RunResult = { sent: number; deferred: number; uncertain: number; failed: number; stopped?: string };
 
 const BATCH = 10;
@@ -32,15 +32,18 @@ interface Job {
 async function claim(action: Action, deps: RunDeps): Promise<Job[]> {
     if (action === 'confirmations') {
         const rows = (await deps.rpc('event_alert_claim_confirmations', { p_limit: BATCH })) as
-            | { token_id: string; email: string; topics: string[]; token: string }[]
+            | { token_id: string; email: string; topics: string[]; token: string; last_minute: boolean }[]
             | null;
         return (rows ?? []).map((row) => ({
             ref: row.token_id,
             to: row.email,
-            content: confirmationEmail({ token: row.token, topics: row.topics, siteUrl: deps.siteUrl }),
+            content: confirmationEmail({ token: row.token, topics: row.topics, lastMinute: row.last_minute, siteUrl: deps.siteUrl }),
         }));
     }
-    const rows = (await deps.rpc('event_alert_claim_digests', { p_limit: BATCH })) as
+    const rows = (await deps.rpc('event_alert_claim_digests', {
+        p_limit: BATCH,
+        p_kind: action === 'last_minute' ? 'last_minute' : 'weekly',
+    })) as
         | {
             digest_id: string; email: string; week_start: string; events: DigestEvent[];
             manage_token: string; unsubscribe_token: string;
@@ -51,6 +54,7 @@ async function claim(action: Action, deps: RunDeps): Promise<Job[]> {
         to: row.email,
         content: digestEmail({
             events: row.events,
+            lastMinute: action === 'last_minute',
             weekStart: row.week_start,
             manageToken: row.manage_token,
             unsubscribeToken: row.unsubscribe_token,
@@ -67,8 +71,8 @@ export async function runEventAlerts(action: Action, deps: RunDeps): Promise<Run
     const now = deps.now ?? Date.now;
     const pause = deps.pause ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
     const deadline = now() + (deps.budgetMs ?? 30_000);
-    const finish = action === 'digests' ? 'event_alert_finish_digest' : 'event_alert_finish_confirmation';
-    const id = action === 'digests' ? 'p_digest_id' : 'p_token_id';
+    const finish = action === 'confirmations' ? 'event_alert_finish_confirmation' : 'event_alert_finish_digest';
+    const id = action === 'confirmations' ? 'p_token_id' : 'p_digest_id';
     const result: RunResult = { sent: 0, deferred: 0, uncertain: 0, failed: 0 };
 
     while (now() < deadline && !result.stopped) {

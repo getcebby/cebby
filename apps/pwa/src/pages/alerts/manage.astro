@@ -2,6 +2,7 @@
 export const prerender = false;
 
 import AlertLinkPage from '../../components/AlertLinkPage.astro';
+import LastMinuteChoice from '../../components/LastMinuteChoice.astro';
 import TopicPicker from '../../components/TopicPicker.astro';
 import { signupState } from '../../lib/alerts';
 
@@ -11,11 +12,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
 <AlertLinkPage title="Your weekly email" purpose="manage">
     <div class="nothing" data-state="ready" hidden>
-        <h2>Change your topics</h2>
+        <h2>Change what you get</h2>
         <p>For <strong data-alert-email></strong>.</p>
         <form class="manage" data-alert-topics>
             <TopicPicker topics={topics} legend="Topics" />
-            <button type="submit" class="btn btn-main">Save topics</button>
+            <LastMinuteChoice />
+            <button type="submit" class="btn btn-main">Save</button>
             <p data-alert-status role="status"></p>
         </form>
         <p>Had enough?</p>
@@ -23,13 +25,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     </div>
     <div class="nothing" data-state="unsubscribed" tabindex="-1" hidden>
         <h2>You're unsubscribed</h2>
-        <p>No more weekly emails. We delete your address within 30 days.</p>
+        <p>No more emails from us. We delete your address within 30 days.</p>
         <div class="actions"><a href="/alerts" class="btn">Sign up again</a></div>
     </div>
     <div class="nothing" data-state="used expired unknown" tabindex="-1" hidden>
         <h2>This link no longer works</h2>
         <p>
-            Each link changes your topics once. Use the one in your latest email, or sign up again with the topics you want
+            Each link saves your changes once. Use the one in your latest email, or sign up again with the topics you want
             and confirm the new email. Your old topics are replaced.
         </p>
         <div class="actions"><a href="/alerts" class="btn btn-main">Pick topics again</a></div>
