@@ -84,11 +84,11 @@ SELECT ok(pg_get_functiondef('private.run_link_checks()'::regprocedure) LIKE '%p
 
 -- 4. The finding crons record their runs before fanning out.
 SELECT ok((SELECT command FROM cron.job WHERE jobname = 'sync-luma-accounts')
-    ~ 'private\.record_finding_runs\(''luma''\);\s*SELECT public\.fan_out_account_syncs\(\s*''luma''', 'luma cron records its run');
+    ~ 'private\.record_finding_runs\(''luma''\);\s*SELECT private\.fan_out_account_syncs\(\s*''luma''', 'luma cron records its run');
 SELECT ok((SELECT command FROM cron.job WHERE jobname = 'sync-meetup-accounts')
-    ~ 'private\.record_finding_runs\(''meetup''\);\s*SELECT public\.fan_out_account_syncs\(\s*''meetup''', 'meetup cron records its run');
+    ~ 'private\.record_finding_runs\(''meetup''\);\s*SELECT private\.fan_out_account_syncs\(\s*''meetup''', 'meetup cron records its run');
 SELECT ok((SELECT command FROM cron.job WHERE jobname = 'sync-fb-accounts')
-    ~ 'private\.record_finding_runs\(''facebook''\);\s*SELECT public\.fan_out_account_syncs\(\s*''facebook''', 'facebook cron records its run');
+    ~ 'private\.record_finding_runs\(''facebook''\);\s*SELECT private\.fan_out_account_syncs\(\s*''facebook''', 'facebook cron records its run');
 SELECT ok((SELECT command FROM cron.job WHERE jobname = 'sync-fb-accounts')
     LIKE '%functions/v1/retrieve-and-sync-to-db-events%', 'facebook cron keeps its function URL');
 SELECT is((SELECT count(*) FROM cron.job WHERE jobname IN ('sync-luma-accounts', 'sync-meetup-accounts', 'sync-fb-accounts')),
