@@ -360,6 +360,7 @@ function mapNextDataEventToLumaEvent(
         city,
         region,
         country,
+        city_from_calendar: !geo?.city && city !== null,
         presenters,
         presenter: primaryPresenter(presenters),
         hosts: collectHosts(event.hosts, pageData?.hosts),
