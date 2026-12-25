@@ -17,14 +17,8 @@ export function skipReason(event: LumaEvent, details: LumaAccountDetails | null)
         return cebuInPersonOnly ? 'online' : null;
     }
 
-    // A city borrowed from the calendar says where the community is, not where this event is.
-    const own = event.city_from_calendar ? null : event;
-    const place = {
-        city: own?.city ?? null,
-        region: own?.region ?? null,
-        country: own?.country ?? null,
-        address: event.location,
-    };
+    // Not event.city: that can be the calendar's, which says where the community is, not this event.
+    const place = { ...event.own_place, address: event.location };
     if (!place.city && !place.region && !place.address) return cebuInPersonOnly ? 'no place given' : null;
     return isInCebu(place) ? null : `outside Cebu (${place.city ?? place.address ?? place.region})`;
 }

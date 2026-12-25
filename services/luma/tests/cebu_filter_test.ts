@@ -62,6 +62,15 @@ describe('skipReason', () => {
         expect(skipReason(event, null)).toContain('outside Cebu');
     });
 
+    it("uses the event's own region when it names no city", () => {
+        const place = {
+            geo_address_info: { name: 'Private venue', city: null, region: 'Cebu', country: 'Philippines' },
+        };
+        const event = lumaEvent(place, CEBU_CALENDAR);
+        expect(skipReason(event, null)).toBeNull();
+        expect(skipReason(event, ONLY_CEBU)).toBeNull();
+    });
+
     it('leaves out online events only when the account is set to Cebu in person', () => {
         const event = lumaEvent({ location_type: 'zoom' }, CEBU_CALENDAR);
         expect(skipReason(event, null)).toBeNull();
