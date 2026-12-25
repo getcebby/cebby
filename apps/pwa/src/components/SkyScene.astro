@@ -39,7 +39,7 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
 ---
 
 {/* The page behind the header is the same colour, because iOS paints its status bar with it. */}
-<style is:inline set:html={`:root{--sky-top:${vars['--sky-0']}}`}></style>
+<style is:inline set:html={`:root,body{--sky-top:${vars['--sky-0']}}`}></style>
 <div
     class:list={['sky', className]}
     data-sky={at ? 'fixed' : 'now'}
@@ -113,6 +113,11 @@ const tiles = ['translate(3200) scale(-1 1)', 'scale(-1 1)', 'translate(3200)', 
 </div>
 
 <style>
+    /* Read only by the scene it is set on, so its contents aren't restyled as it fades. */
+    @property --shown {
+        syntax: '*';
+        inherits: false;
+    }
     .sky {
         --land-height: clamp(132px, 18vh, 210px);
         position: absolute;

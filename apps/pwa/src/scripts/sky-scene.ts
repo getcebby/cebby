@@ -3,7 +3,7 @@
  * "now" scene along with the clock (cached pages can be hours old).
  */
 import { dayNumber, hourOfDay, moonPath, project, sceneAt, chase } from '../lib/sky';
-import { sceneVarMap } from '../lib/sky-vars';
+import { MOVING, sceneVarMap } from '../lib/sky-vars';
 import { BRIGHT_STARS } from '../lib/stars';
 
 // Faint background stars, the same ones on every visit.
@@ -18,6 +18,8 @@ export interface SkyScene {
     el: HTMLElement;
     /** `hours` is the time of day to light the scene for; defaults to the moment's own. */
     draw(moment: number, hours?: number): void;
+    /** Sets a CSS variable where it is read, and only when it has changed. */
+    set(name: string, value: string): void;
 }
 
 const scenes = new WeakMap<HTMLElement, SkyScene>();
@@ -33,7 +35,19 @@ export function mountSky(el: HTMLElement): SkyScene {
     let width = 0;
     let height = 0;
     let phase = -1;
+    let skyTop = '';
     let last: [number, number?] | null = null;
+
+    const readers = new Map(
+        Object.entries(MOVING).map(([name, selector]) => [name, [...el.querySelectorAll<HTMLElement>(selector)]]),
+    );
+    const values = new Map<string, string>();
+    const set = (name: string, value: string) => {
+        if (values.get(name) === value) return false;
+        values.set(name, value);
+        for (const reader of readers.get(name) ?? [el]) reader.style.setProperty(name, value);
+        return true;
+    };
 
     const drawStars = (sidereal: number) => {
         if (!ctx || !width) return;
@@ -54,11 +68,12 @@ export function mountSky(el: HTMLElement): SkyScene {
 
     const scene: SkyScene = {
         el,
+        set,
         draw(moment, hours) {
             last = [moment, hours];
             const state = sceneAt(moment, hours);
             const vars = sceneVarMap(state);
-            for (const key in vars) el.style.setProperty(key, vars[key]);
+            for (const key in vars) set(key, vars[key]);
             if (Math.abs(state.moon.phase - phase) > 0.004) {
                 phase = state.moon.phase;
                 moonEl?.setAttribute('d', moonPath(phase, 26));
@@ -66,8 +81,13 @@ export function mountSky(el: HTMLElement): SkyScene {
             if (vars['--stars'] !== '0.000') drawStars(state.sidereal);
             // The browser's own bar takes the colour of the top of the sky: Android
             // reads the meta tag, and iOS the page's background (Layout.astro).
-            themeColor.forEach((m) => (m.content = vars['--sky-0']));
-            document.documentElement.style.setProperty('--sky-top', vars['--sky-0']);
+            const top = vars['--sky-0'];
+            if (top === skyTop) return;
+            skyTop = top;
+            themeColor.forEach((m) => (m.content = top));
+            // Not inherited (Layout.astro), so the rest of the page isn't restyled.
+            document.documentElement.style.setProperty('--sky-top', top);
+            document.body.style.setProperty('--sky-top', top);
         },
     };
 

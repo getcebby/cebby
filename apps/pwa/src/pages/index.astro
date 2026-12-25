@@ -19,24 +19,24 @@ import { jsonForScript } from '../lib/safe-html';
 import { css, dayNumber, monthOf, nextDusk, sceneAt, waitLabel } from '../lib/sky';
 import { liveParts, whenParts } from '../lib/when';
 
-// Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
-// Homepage is identical across users; the sky corrects itself in the browser.
+// middleware.ts keeps the rendered HTML for 60s and serves it up to 5min more
+// while it makes a new one. The homepage is identical across users; the sky
+// corrects itself in the browser.
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
 
 // Partner communities first, most recently active first, so the strip
 // reflects who's running events now rather than the alphabet.
-const { partners } = await getPartnerCards(supabase, { limit: 12, order: 'featured' });
-
-let feed: EventsFeed | null = null;
-try {
-    feed = await getEventsFeed();
-} catch (err) {
-    console.error('Error fetching events for the homepage:', err);
-    // Don't let a failed load sit in the edge cache as a quiet week.
-    // The status keeps it out of the service worker, which doesn't read the header.
-    Astro.response.status = 503;
-    Astro.response.headers.set('Cache-Control', 'no-store');
-}
+const [{ partners, error: partnersError }, feed] = await Promise.all([
+    getPartnerCards(supabase, { limit: 12, order: 'featured' }),
+    getEventsFeed().catch((err): EventsFeed | null => {
+        console.error('Error fetching events for the homepage:', err);
+        return null;
+    }),
+]);
+// Don't let a failed load sit in the edge cache as a quiet week.
+if (!feed || partnersError) Astro.response.headers.set('Cache-Control', 'no-store');
+// The status keeps it out of the service worker, which doesn't read the header.
+if (!feed) Astro.response.status = 503;
 
 const MAX_STOPS = 12;
 const now = Date.now();

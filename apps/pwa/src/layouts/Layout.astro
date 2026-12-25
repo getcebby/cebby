@@ -284,6 +284,12 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                 padding-right: var(--sar);
             }
 
+            /* Read by html and body only, and set on both. Inherited, every step of the
+               sky's colour would restyle the whole page. */
+            @property --sky-top {
+                syntax: '*';
+                inherits: false;
+            }
             html {
                 font-family: var(--font-sans);
                 -webkit-font-smoothing: antialiased;

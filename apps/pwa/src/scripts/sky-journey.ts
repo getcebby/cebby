@@ -35,6 +35,11 @@ function start(root: HTMLElement) {
     });
     const HOUR = 3_600_000;
 
+    /** New text means a new layout, even when the words are the same. */
+    const write = (el: HTMLElement, text: string) => {
+        if (el.textContent !== text) el.textContent = text;
+    };
+
     // What each stop stands in front of, and how much of each scene shows now.
     const scenes = new Map<string, HTMLElement[]>();
     scene.el.querySelectorAll<HTMLElement>('[data-scene]').forEach((el) => {
@@ -58,14 +63,17 @@ function start(root: HTMLElement) {
             weights.set(key, weight);
             if (els.some((el) => el.dataset.wet === 'true')) sea += weight;
             // Two scenes overlap at full strength, so the sky never shows through both.
-            const shown = Math.min(1, weight * 2);
+            const shown = Math.min(1, weight * 2).toFixed(3);
             for (const el of els) {
-                el.hidden = shown === 0;
-                el.style.setProperty('--shown', shown.toFixed(3));
+                // Even the same value restyles the scene, so write only what changed.
+                const hide = weight === 0;
+                if (el.hidden !== hide) el.hidden = hide;
+                if (el.style.getPropertyValue('--shown') !== shown) el.style.setProperty('--shown', shown);
             }
         }
         // On land there is no water behind the trees.
-        if (water) water.style.opacity = Math.min(1, sea * 2).toFixed(3);
+        const depth = String(Math.min(1, Math.round(sea * 2000) / 1000));
+        if (water && water.style.opacity !== depth) water.style.opacity = depth;
         return settled;
     };
 
@@ -138,7 +146,21 @@ function start(root: HTMLElement) {
     let before = 0;
     let running = false;
 
+    // A phone that can't draw the sky in every frame draws it in every other
+    // one, so the page itself scrolls smoothly. It stays that way for the visit.
+    const SLOW_FRAME = 24;
+    let last = 0;
+    let slow = 0;
+    let half = false;
+    let skip = false;
+
     const frame = (time: number) => {
+        slow = Math.max(0, slow + (time - last > SLOW_FRAME ? 1 : -1));
+        last = time;
+        half ||= slow >= 6;
+        skip = half && !skip;
+        if (skip) return void requestAnimationFrame(frame);
+
         const seconds = Math.min(0.05, (time - before) / 1000);
         before = time;
         const to = target();
@@ -153,8 +175,8 @@ function start(root: HTMLElement) {
         const settled = settle(to.from, to.to, to.share, still.matches ? 1 : 1 - Math.exp(-7 * seconds));
         const arrived = settled && shown.hours === to.hours && shown.moment === to.moment;
 
-        if (!still.matches) scene.el.style.setProperty('--drift', to.drift.toFixed(3));
-        scene.el.style.setProperty('--clear', to.clear.toFixed(3));
+        if (!still.matches) scene.set('--drift', to.drift.toFixed(3));
+        scene.set('--clear', to.clear.toFixed(3));
         // The Moon and stars use the real date; the Sun uses the folded hours.
         scene.draw(shown.moment, ((shown.hours % 24) + 24) % 24);
 
@@ -163,8 +185,8 @@ function start(root: HTMLElement) {
         const tick = arrived
             ? shown.moment
             : midnight + Math.round(((((shown.hours % 24) + 24) % 24) * 60) / 5) * 5 * 60_000;
-        clockTime.textContent = timeFormat.format(tick);
-        clockDate.textContent = dateFormat.format(shown.moment);
+        write(clockTime, timeFormat.format(tick));
+        write(clockDate, dateFormat.format(shown.moment));
 
         if (to.stop !== shown.stop) {
             shown.stop = to.stop;
@@ -178,7 +200,8 @@ function start(root: HTMLElement) {
     const wake = () => {
         if (running) return;
         running = true;
-        before = performance.now();
+        before = last = performance.now();
+        skip = true;
         requestAnimationFrame(frame);
     };
 
