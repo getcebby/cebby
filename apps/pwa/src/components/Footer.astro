@@ -108,7 +108,8 @@ const legal = [
         color: #fff;
     }
     .footer-sea {
-        padding: clamp(3rem, 7vw, 5rem) 0 8.5rem;
+        /* Room for the dock, and the sea runs on behind the iPhone's home bar. */
+        padding: clamp(3rem, 7vw, 5rem) 0 calc(env(safe-area-inset-bottom) + 8.5rem);
         background: linear-gradient(to bottom, var(--sea), #0a0f33 85%);
     }
     .footer-edge {
