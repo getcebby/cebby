@@ -24,12 +24,28 @@ export function pageKey(href) {
     return url.origin + path + (date ? `?date=${encodeURIComponent(date)}` : '');
 }
 
-/** pageKey as a Workbox plugin. It repeats pageKey because it is copied into sw.js on its own. */
+/** For Workbox. It repeats pageKey because each function is copied into sw.js on its own. */
 export const pageKeyPlugin = {
     cacheKeyWillBeUsed: async ({ request }) => {
         const url = new URL(request.url);
         const path = url.pathname.replace(/(.)\/$/, '$1');
         const date = path === '/calendar' ? url.searchParams.get('date') : null;
         return url.origin + path + (date ? `?date=${encodeURIComponent(date)}` : '');
+    },
+    // Workbox keeps the old copy when the new answer isn't a page. An event that
+    // was removed must go from the device too.
+    fetchDidSucceed: async ({ request, response }) => {
+        if (response.status === 404 || response.status === 410) {
+            const url = new URL(request.url);
+            const cache = await caches.open('ssr-pages-cache');
+            await cache.delete(url.origin + url.pathname.replace(/(.)\/$/, '$1'));
+        }
+        return response;
+    },
+    // The visitor is looking at a saved copy, and we couldn't check it.
+    fetchDidFail: async ({ request }) => {
+        for (const client of await self.clients.matchAll({ type: 'window' })) {
+            client.postMessage({ type: 'page-fetch-failed', path: new URL(request.url).pathname });
+        }
     },
 };

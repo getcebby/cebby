@@ -25,7 +25,7 @@ async function fillPages() {
 function save(cache, paths) {
     return Promise.allSettled(
         paths.map(async (path) => {
-            const response = await fetch(path, { credentials: 'same-origin' });
+            const response = await fetch(path, { credentials: 'same-origin', cache: 'reload' });
             if (response.status === 200) await cache.put(self.location.origin + path, response);
         }),
     );

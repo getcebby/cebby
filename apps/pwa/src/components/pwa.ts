@@ -1,5 +1,5 @@
 import { registerSW } from 'virtual:pwa-register';
-import '../scripts/fresh-page';
+import { watchForUpdates } from '../scripts/fresh-page';
 
 window.addEventListener('load', () => {
     const pwaToast = document.querySelector<HTMLDivElement>('#pwa-toast')!;
@@ -38,6 +38,12 @@ window.addEventListener('load', () => {
     };
 
     pwaCloseBtn.addEventListener('click', () => hidePwaToast(true));
+
+    watchForUpdates((message) => {
+        pwaToastMessage.textContent = message;
+        pwaRefreshBtn.textContent = 'Refresh';
+        showPwaToast(false);
+    });
 
     window.addEventListener('online', () => {
         pwaToastMessage.innerHTML = "You're back online. Reload to get the latest events.";

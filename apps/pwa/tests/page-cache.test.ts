@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CACHE_STATUS, cachedPage } from '../src/lib/page-cache';
 
-const CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
+const CONTROL = 'public, max-age=0, must-revalidate, s-maxage=60';
 
 function setup() {
     const saved = new Map<string, Response>();

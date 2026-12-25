@@ -37,7 +37,7 @@ const failed = !feed || year.error;
 if (failed) Astro.response.status = 503;
 Astro.response.headers.set(
     'Cache-Control',
-    failed ? 'no-store' : 'public, s-maxage=300, max-age=300, stale-while-revalidate=60',
+    failed ? 'no-store' : 'public, max-age=0, must-revalidate, s-maxage=60',
 );
 
 const past = dedupeEvents((year.data ?? []) as unknown as EventFromDB[]);
