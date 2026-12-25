@@ -20,6 +20,8 @@ const { title = 'cebby', showFooter = false } = Astro.props;
 <html lang="en" class="h-full">
     <head>
         <meta charset="UTF-8" />
+        {/* When the server made this page. scripts/fresh-page.ts compares saved copies by it. */}
+        {!Astro.isPrerendered && <meta name="rendered-at" content={String(Date.now())} />}
         <meta
             name="viewport"
             content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
