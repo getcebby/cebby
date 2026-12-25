@@ -20,8 +20,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <button type="submit" class="btn btn-main">Save</button>
             <p data-alert-status role="status"></p>
         </form>
-        <p>Had enough?</p>
-        <button type="button" class="btn" data-alert-action="unsubscribe">Unsubscribe</button>
+        <button type="button" class="leave" data-alert-action="unsubscribe">Unsubscribe from everything</button>
     </div>
     <div class="nothing" data-state="unsubscribed" tabindex="-1" hidden>
         <h2>You're unsubscribed</h2>
@@ -41,8 +40,18 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 <style>
     .manage {
         display: grid;
-        justify-items: start;
+        width: 100%;
         gap: 1.25rem;
-        margin: 0.5rem 0 1.5rem;
+        margin: 0.5rem 0 1rem;
+    }
+    .manage .btn {
+        justify-self: start;
+    }
+    /* Easy to find, and nothing like the button that saves. */
+    .leave {
+        min-height: 2.75rem;
+        color: var(--ink-soft);
+        text-decoration: underline;
+        text-underline-offset: 3px;
     }
 </style>

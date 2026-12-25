@@ -1,7 +1,9 @@
 ---
 export const prerender = false;
 
+import AlertInvite from '../../components/AlertInvite.astro';
 import Layout from '../../layouts/Layout.astro';
+import { signupState } from '../../lib/alerts';
 import { supabase } from '../../lib/supabase';
 import SaveEventButton from '../../components/SaveEventButton.astro';
 import EventRow from '../../components/EventRow.astro';
@@ -101,14 +103,23 @@ const year = farAway ? startTime.toLocaleString('en-US', { year: 'numeric', time
 const when =
     hasStarted && !hasEnded ? liveParts(event.start_time, event.end_time) : whenParts(event.start_time, event.end_time);
 
-const { data: relatedEvents } = await supabase
-    .from('events')
-    .select(EVENT_SELECT)
-    .neq('id', Number(event.id))
-    .neq('status', 'hidden')
-    .gte('start_time', new Date().toISOString())
-    .limit(3)
-    .order('start_time', { ascending: true });
+const [{ data: relatedEvents }, { data: tagged }, alerts] = await Promise.all([
+    supabase
+        .from('events')
+        .select(EVENT_SELECT)
+        .neq('id', Number(event.id))
+        .neq('status', 'hidden')
+        .gte('start_time', new Date().toISOString())
+        .limit(3)
+        .order('start_time', { ascending: true }),
+    // event_tags isn't in the generated Database types yet.
+    (supabase as any).from('event_tags').select('tag_id').eq('event_id', Number(event.id)).eq('source', 'manual'),
+    signupState(),
+]);
+// The email form starts with this event's topics.
+const topicIds = ((tagged ?? []) as { tag_id: number }[])
+    .map((row) => row.tag_id)
+    .filter((id) => alerts.topics.some((topic) => topic.id === id));
 
 // Online events shouldn't render the map section — it just shows an empty
 // "Open in Google Maps" stub which is misleading. Detect via the canonical
@@ -337,12 +348,21 @@ const eventJsonLd = {
                                 <p class="event-over">
                                     {isCancelled ? 'This event was cancelled.' : 'This event is over.'}
                                 </p>
-                                <a href={sourceUrl} target="_blank" rel="noopener noreferrer" class="btn">
-                                    See it on {sourceName}
-                                </a>
-                                <a href="/calendar#subscribe" class="btn">
-                                    Hear about the next one
-                                </a>
+                                {alerts.mode === 'live' && (
+                                    <AlertInvite
+                                        title="Hear about the next one"
+                                        topics={alerts.topics}
+                                        selected={topicIds}
+                                    />
+                                )}
+                                <div class="event-go" data-alert-else hidden={alerts.mode === 'live'}>
+                                    <a href={sourceUrl} target="_blank" rel="noopener noreferrer" class="btn">
+                                        See it on {sourceName}
+                                    </a>
+                                    <a href="/calendar#subscribe" class="btn">
+                                        Hear about the next one
+                                    </a>
+                                </div>
                             </>
                         ) : (
                             <>
@@ -494,34 +514,23 @@ const eventJsonLd = {
                 )
             }
 
-            <section class="event-report">
-                <h2>Something wrong here?</h2>
-                <div class="actions">
-                    {
-                        [
-                            ['wrong_date', 'Wrong date', 'Tell us the correct date or time if you know it.'],
-                            [
-                                'wrong_location',
-                                'Wrong location',
-                                'Tell us the correct venue, city, or online link if you know it.',
-                            ],
-                            ['cancelled', 'Cancelled', 'Send the cancellation source if you saw one.'],
-                            ['bad_source', 'Bad source', 'Tell us what source looks wrong or stale.'],
-                            ['duplicate', 'Duplicate', 'Paste the other Cebby event link if you have it.'],
-                        ].map(([category, label, prompt]) => (
-                            <button
-                                type="button"
-                                data-open-feedback
-                                data-feedback-category={category}
-                                data-feedback-prompt={prompt}
-                                class="btn"
-                            >
-                                {label}
-                            </button>
-                        ))
-                    }
-                </div>
-            </section>
+            {
+                alerts.mode === 'live' && !hasEnded && !isCancelled && (
+                    <AlertInvite title="Get events like this by email" topics={alerts.topics} selected={topicIds} />
+                )
+            }
+
+            <p class="event-report">
+                Something wrong here?{' '}
+                <button
+                    type="button"
+                    data-open-feedback
+                    data-feedback-category="event_issue"
+                    data-feedback-prompt="Wrong date or place, cancelled, a duplicate, or a bad source? Add a link if you have one."
+                >
+                    Tell us
+                </button>
+            </p>
         </div>
 
         {
@@ -939,6 +948,7 @@ const eventJsonLd = {
     }
     .event-main {
         display: grid;
+        align-content: start;
         gap: 3rem;
         min-width: 0;
     }
@@ -960,8 +970,18 @@ const eventJsonLd = {
         text-decoration: underline;
         text-underline-offset: 3px;
     }
-    .event-report h2 {
-        font-size: 1.1875rem;
+    .event-go[hidden] {
+        display: none;
+    }
+    .event-report {
+        font-size: 0.9375rem;
+        color: var(--ink-soft);
+    }
+    .event-report button {
+        margin: -0.75rem;
+        padding: 0.75rem;
+        text-decoration: underline;
+        text-underline-offset: 3px;
     }
     .event-next {
         margin-top: 1.5rem;

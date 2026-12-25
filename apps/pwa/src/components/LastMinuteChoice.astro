@@ -5,10 +5,9 @@
 <label class="late">
     <input type="checkbox" name="last_minute" />
     <span>
-        <strong>Also email me about last-minute events</strong>
-        <span>
-            When one is less than three days away and wasn't in your Monday email. Two a week at most. May include events
-            we haven't given a topic yet.
+        <span class="name">Also email me about last-minute events</span>
+        <span class="detail">
+            When one is less than three days away. Two a week at most, sometimes with an event that has no topic yet.
         </span>
     </span>
 </label>
@@ -16,16 +15,19 @@
 <style>
     .late {
         display: flex;
-        gap: 0.75rem;
+        gap: 0.625rem;
+        width: 100%;
         max-width: 34rem;
+        padding-top: 1rem;
+        border-top: 1px solid rgb(125 135 170 / 0.35);
         text-align: left;
         line-height: 1.5;
         cursor: pointer;
     }
     input {
         flex: none;
-        width: 1.375rem;
-        height: 1.375rem;
+        width: 1.25rem;
+        height: 1.25rem;
         margin-top: 0.1rem;
         accent-color: #7e22ce;
     }
@@ -33,11 +35,12 @@
         outline: 3px solid var(--focus, #7e22ce);
         outline-offset: 3px;
     }
-    strong,
-    span span {
+    .name,
+    .detail {
         display: block;
     }
-    span span {
+    .detail {
         font-size: 0.875rem;
+        opacity: 0.85;
     }
 </style>

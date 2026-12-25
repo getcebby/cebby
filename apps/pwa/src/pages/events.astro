@@ -2,7 +2,7 @@
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
-import AlertSignup from '../components/AlertSignup.astro';
+import AlertInvite from '../components/AlertInvite.astro';
 import AppHeader from '../components/AppHeader.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
 import EventRow from '../components/EventRow.astro';
@@ -328,7 +328,18 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
                     )
                 }
 
-                <div class="agenda-end">
+                {
+                    alerts.mode === 'live' && (
+                        <div class="agenda-invite">
+                            <AlertInvite
+                                title={upcoming.length > 0 ? "That's everything for now" : 'Hear about the next one'}
+                                topics={alerts.topics}
+                                lead="Get new ones by email."
+                            />
+                        </div>
+                    )
+                }
+                <div class="agenda-end" data-alert-else hidden={alerts.mode === 'live'}>
                     <p>
                         {upcoming.length > 0 && <strong>That's everything announced so far. </strong>}
                         We check Luma, Eventbrite, Meetup and Facebook every few hours. Subscribe once and new events land
@@ -359,15 +370,6 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
         </div>
 
         <script is:inline type="application/json" id="nearby-events-data" set:html={jsonForScript(nearbyEventsData)} />
-
-        {
-            alerts.mode === 'live' && (
-                <section class="split weekly" id="weekly-email">
-                    <h2>Events worth your time, delivered weekly</h2>
-                    <AlertSignup topics={alerts.topics} />
-                </section>
-            )
-        }
 
         {
             past.length > 0 && (
@@ -999,9 +1001,11 @@ const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} t
     .agenda-end strong {
         color: var(--ink);
     }
-    .weekly {
-        margin-top: clamp(3.5rem, 8vw, 6rem);
-        scroll-margin-top: 1.5rem;
+    .agenda-end[hidden] {
+        display: none;
+    }
+    .agenda-invite {
+        padding-top: 2.75rem;
     }
     .past {
         margin-block: clamp(3.5rem, 8vw, 6rem) 3rem;

@@ -1,7 +1,7 @@
--- The last-minute email: who gets it, which events, how often, and never twice.
+-- The last-minute email (who gets it, which events, how often, and never twice) and all tech events.
 -- Everything rolls back, as in event_alerts_test.sql. 4 January 2027 is a Monday.
 BEGIN;
-SELECT plan(36);
+SELECT plan(45);
 
 UPDATE public.event_alert_settings SET functions_url = 'http://127.0.0.1:9', mode = 'live', confirmations_per_day = 1000;
 DELETE FROM public.event_alert_subscriptions;
@@ -139,6 +139,27 @@ UPDATE public.event_alert_settings SET mode = 'off';
 UPDATE public.event_alert_subscriptions SET last_minute = true;
 SELECT is(pg_temp.run('2027-02-02 09:00+08'), '{}', 'off means off');
 SELECT is((SELECT schedule FROM cron.job WHERE jobname = 'send-last-minute-event-alerts'), '*/5 1-3 * * 0,2-6', 'every day but Monday, from 9:00 AM in Manila');
+-- ---- all tech events ----
+DELETE FROM public.events;
+UPDATE public.event_alert_settings SET mode = 'live';
+DELETE FROM public.event_alert_subscriptions;
+SELECT is(public.event_alert_subscribe('fe@example.com', '{}', 'ip', 'v2', false, true), 'ok', 'all events needs no topic');
+SELECT is((SELECT all_events FROM public.event_alert_claim_confirmations(10)), true, 'the confirmation email says so');
+SELECT is(public.event_alert_confirm(pg_temp.link('fe@example.com', 'confirm')) ->> 'all_events', 'true', 'confirming answers with it');
+UPDATE public.event_alert_subscriptions SET confirmed_at = '2027-01-01';
+SELECT pg_temp.event('Tagged', '2027-02-20 18:00+08', '{web3}');
+SELECT pg_temp.event('Untagged', '2027-02-21 18:00+08', '{}');
+SELECT pg_temp.event('Hidden', '2027-02-21 18:00+08', '{ai}', 'hidden');
+SELECT is((public.event_alert_metrics() ->> 'all_events')::int, 1, 'the admin counts them');
+SELECT pg_temp.join_list('gil@example.com', '{web3}');
+SELECT is(pg_temp.run('2027-02-08 09:00+08', 'weekly'), '{"fe: Tagged, Untagged","gil: Tagged"}', 'every event for one, only the topic for the other');
+SELECT is((SELECT events -> 0 -> 'topics' FROM public.event_alert_digests WHERE subscription_id = pg_temp.sub('fe@example.com')), '["Web3"]'::jsonb, 'with the topics it has');
+UPDATE m SET t = public.event_alert_new_token(pg_temp.sub('fe@example.com'), 'manage', NULL, interval '1 day');
+SELECT is(public.event_alert_set_topics((SELECT t FROM m), ARRAY[pg_temp.tag('ai')]) ->> 'all_events', 'false', 'picking topics turns all events off');
+UPDATE m SET t = public.event_alert_new_token(pg_temp.sub('fe@example.com'), 'manage', NULL, interval '1 day');
+SELECT is(public.event_alert_set_topics((SELECT t FROM m), ARRAY[pg_temp.tag('ai')], NULL, true) ->> 'state', 'saved', 'and it can be turned on again');
+SELECT is((SELECT all_events::text || count(st.tag_id) FROM public.event_alert_subscriptions s LEFT JOIN public.event_alert_subscription_tags st ON st.subscription_id = s.id
+           WHERE email = 'fe@example.com' GROUP BY all_events), 'true0', 'which replaces the topics');
 SET LOCAL ROLE anon;
 SELECT throws_ok($$SELECT * FROM public.event_alert_claim_digests(10, now(), 'last_minute')$$, '42501', NULL, 'a visitor cannot claim one');
 RESET ROLE;

@@ -1,9 +1,13 @@
 -- ============================================================================
--- Last-minute email: events that turn up too late for the Monday one
+-- Two more choices for the weekly email: last-minute events, and all tech events
 -- ============================================================================
 --
--- Off until event_alert_settings.mode is changed, like the weekly email, and only
--- for people who tick the box for it. Tuesday to Sunday at 9:00 AM Manila time
+-- Both stay off until event_alert_settings.mode is changed, like the weekly email.
+--
+-- All tech events (all_events): every event, also one nobody has given a topic,
+-- instead of only some topics.
+--
+-- Last-minute email (last_minute): only for people who tick the box. Tuesday to Sunday at 9:00 AM Manila time
 -- (Monday has the weekly email), one email with the events that start in the next
 -- three days and that this subscriber was never sent. Two a week at most.
 --
@@ -18,8 +22,15 @@ ALTER TABLE public.event_alert_settings
     -- With days to go, nobody may have set a topic yet. True: such an event goes to
     -- everyone who wants last-minute emails, marked "No topic yet".
     ADD COLUMN last_minute_untagged  boolean  NOT NULL DEFAULT true;
-ALTER TABLE public.event_alert_subscriptions ADD COLUMN last_minute boolean NOT NULL DEFAULT false;
-ALTER TABLE public.event_alert_tokens        ADD COLUMN last_minute boolean NOT NULL DEFAULT false;
+ALTER TABLE public.event_alert_subscriptions
+    ADD COLUMN last_minute boolean NOT NULL DEFAULT false,
+    ADD COLUMN all_events  boolean NOT NULL DEFAULT false;
+ALTER TABLE public.event_alert_tokens
+    ADD COLUMN last_minute boolean NOT NULL DEFAULT false,
+    ADD COLUMN all_events  boolean NOT NULL DEFAULT false,
+    DROP CONSTRAINT event_alert_tokens_check1,
+    ADD CONSTRAINT event_alert_tokens_agrees_to CHECK (
+        purpose <> 'confirm' OR ((all_events OR cardinality(tag_ids) > 0) AND tag_ids IS NOT NULL AND consent_version IS NOT NULL));
 
 ALTER TABLE public.event_alert_digests
     ADD COLUMN kind text NOT NULL DEFAULT 'weekly' CHECK (kind IN ('weekly', 'last_minute')),
@@ -41,7 +52,7 @@ DROP FUNCTION public.event_alert_claim_confirmations(int);
 -- ----------------------------------------------------------------------------
 
 CREATE FUNCTION public.event_alert_subscribe(p_email text, p_tag_ids bigint[], p_ip text, p_consent_version text,
-                                             p_last_minute boolean DEFAULT false)
+                                             p_last_minute boolean DEFAULT false, p_all_events boolean DEFAULT false)
 RETURNS text LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
     s public.event_alert_settings;
@@ -56,6 +67,8 @@ BEGIN
 
     SELECT array_agg(t.id ORDER BY t.id) INTO topics
     FROM public.tags t WHERE t.id = ANY (p_tag_ids) AND t.kind = 'topic' AND t.is_canonical;
+    -- All events covers every topic, so the two are never kept together.
+    IF p_all_events THEN topics := '{}'; END IF;
     IF topics IS NULL OR address IS NULL OR length(address) > 254
        OR address !~ '^[^[:space:]@<>,;"]+@[^[:space:]@<>,;"]+\.[^[:space:]@<>,;".]+$'
        OR coalesce(p_consent_version, '') = '' THEN
@@ -91,9 +104,9 @@ BEGIN
     END IF;
 
     INSERT INTO public.event_alert_tokens
-        (id, subscription_id, purpose, token_hash, tag_ids, consent_version, last_minute, expires_at, send_status)
+        (id, subscription_id, purpose, token_hash, tag_ids, consent_version, last_minute, all_events, expires_at, send_status)
     VALUES (token_id, sub.id, 'confirm', public.event_alert_token_hash(public.event_alert_token_value(token_id)),
-            topics, p_consent_version, coalesce(p_last_minute, false), now() + interval '48 hours', 'queued');
+            topics, p_consent_version, coalesce(p_last_minute, false), coalesce(p_all_events, false), now() + interval '48 hours', 'queued');
     RETURN 'ok';
 END $$;
 
@@ -110,6 +123,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
             -- Enough to recognise your own address, and not to read someone else's.
             'email', left(sub.email, 1) || '•••@' || split_part(sub.email, '@', 2),
             'last_minute', CASE WHEN t.purpose = 'confirm' THEN t.last_minute ELSE sub.last_minute END,
+            'all_events', CASE WHEN t.purpose = 'confirm' THEN t.all_events ELSE sub.all_events END,
             'topics', to_jsonb(CASE WHEN t.purpose = 'confirm' THEN t.tag_ids ELSE ARRAY(
                 SELECT st.tag_id FROM public.event_alert_subscription_tags st
                 WHERE st.subscription_id = sub.id ORDER BY st.tag_id) END))
@@ -138,7 +152,7 @@ BEGIN
     UPDATE public.event_alert_subscriptions
     SET status = 'active',
         confirmed_at = CASE WHEN status = 'active' THEN confirmed_at ELSE now() END,
-        consent_version = t.consent_version, last_minute = t.last_minute, unsubscribed_at = NULL
+        consent_version = t.consent_version, last_minute = t.last_minute, all_events = t.all_events, unsubscribed_at = NULL
     WHERE id = sub.id;
     DELETE FROM public.event_alert_subscription_tags WHERE subscription_id = sub.id;
     INSERT INTO public.event_alert_subscription_tags (subscription_id, tag_id)
@@ -150,7 +164,8 @@ BEGIN
 END $$;
 
 /* As before, and p_last_minute turns the last-minute email on or off. Null leaves it. */
-CREATE FUNCTION public.event_alert_set_topics(p_token text, p_tag_ids bigint[], p_last_minute boolean DEFAULT NULL)
+CREATE FUNCTION public.event_alert_set_topics(p_token text, p_tag_ids bigint[], p_last_minute boolean DEFAULT NULL,
+                                              p_all_events boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
     t public.event_alert_tokens;
@@ -166,15 +181,16 @@ BEGIN
     IF link ->> 'state' <> 'ready' THEN RETURN link; END IF;
     SELECT array_agg(g.id ORDER BY g.id) INTO topics
     FROM public.tags g WHERE g.id = ANY (p_tag_ids) AND g.kind = 'topic' AND g.is_canonical;
+    IF p_all_events THEN topics := '{}'; END IF;
     IF topics IS NULL THEN RETURN link || '{"state":"no_topics"}'; END IF;
 
     UPDATE public.event_alert_tokens SET used_at = now()
     WHERE token_hash = public.event_alert_token_hash(p_token) RETURNING * INTO t;
-    UPDATE public.event_alert_subscriptions SET last_minute = coalesce(p_last_minute, last_minute)
+    UPDATE public.event_alert_subscriptions SET last_minute = coalesce(p_last_minute, last_minute), all_events = coalesce(p_all_events, false)
     WHERE id = t.subscription_id RETURNING last_minute INTO wants;
     DELETE FROM public.event_alert_subscription_tags WHERE subscription_id = t.subscription_id;
     INSERT INTO public.event_alert_subscription_tags (subscription_id, tag_id) SELECT t.subscription_id, unnest(topics);
-    RETURN link || jsonb_build_object('state', 'saved', 'topics', to_jsonb(topics), 'last_minute', wants, 'next_token',
+    RETURN link || jsonb_build_object('state', 'saved', 'topics', to_jsonb(topics), 'last_minute', wants, 'all_events', coalesce(p_all_events, false), 'next_token',
         public.event_alert_new_token(t.subscription_id, 'manage', NULL, interval '1 hour'));
 END $$;
 
@@ -187,11 +203,13 @@ END $$;
  * The rules in 20261224030000_event_alerts.sql, plus:
  *   * p_before: only events that start before then.
  *   * p_untagged: also events no person has given a topic.
+ *   * p_all: every event, whatever its topics.
  *   * Not an event in an email that may have gone out, so one without a clear
  *     answer isn't repeated in the next day's email.
  */
 CREATE FUNCTION public.event_alert_matches(p_subscription_id uuid, p_tag_ids bigint[], p_now timestamptz DEFAULT now(),
-                                           p_before timestamptz DEFAULT 'infinity', p_untagged boolean DEFAULT false)
+                                           p_before timestamptz DEFAULT 'infinity', p_untagged boolean DEFAULT false,
+                                           p_all boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
     WITH matched AS (
         SELECT DISTINCT ON (lower(btrim(e.name)), (e.start_time AT TIME ZONE 'Asia/Manila')::date)
@@ -206,7 +224,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
         ) link
         WHERE e.status = 'published'
           AND e.start_time > p_now AND e.start_time < p_before
-          AND (EXISTS (
+          AND (p_all OR EXISTS (
               SELECT 1 FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
               WHERE et.event_id = e.id AND et.tag_id = ANY (p_tag_ids) AND et.source = 'manual'
                 AND t.kind = 'topic' AND t.is_canonical)
@@ -239,7 +257,8 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
             LEFT JOIN public.organizations o ON o.id = a.organization_id
             WHERE eo.event_id = p.id GROUP BY 1) h),
         'topics', (SELECT coalesce(jsonb_agg(t.name ORDER BY t.name), '[]') FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
-                   WHERE et.event_id = p.id AND et.tag_id = ANY (p_tag_ids) AND et.source = 'manual')
+                   WHERE et.event_id = p.id AND (p_all OR et.tag_id = ANY (p_tag_ids)) AND et.source = 'manual'
+                     AND t.kind = 'topic' AND t.is_canonical)
     ) ORDER BY p.start_time, p.id), '[]')
     FROM picked p
 $$;
@@ -290,7 +309,7 @@ BEGIN
     IF s.mode = 'off' OR (s.mode = 'live' AND (p_now < w.opens_at OR p_now >= w.closes_at)) THEN RETURN; END IF;
 
     FOR rec IN
-        SELECT d.id, d.subscription_id, d.status, d.maybe_sent, d.events, sub.email
+        SELECT d.id, d.subscription_id, d.status, d.maybe_sent, d.events, sub.email, sub.all_events
         FROM public.event_alert_digests d
         JOIN public.event_alert_subscriptions sub ON sub.id = d.subscription_id AND sub.status = 'active'
         WHERE d.kind = p_kind AND d.week_start = w.week_start AND d.attempts < 6
@@ -307,7 +326,7 @@ BEGIN
         IF NOT rec.maybe_sent AND rec.status = 'retry' THEN
             found := public.event_alert_matches(rec.subscription_id, ARRAY(
                 SELECT st.tag_id FROM public.event_alert_subscription_tags st
-                WHERE st.subscription_id = rec.subscription_id), from_time, to_time, late AND s.last_minute_untagged);
+                WHERE st.subscription_id = rec.subscription_id), from_time, to_time, late AND s.last_minute_untagged, rec.all_events);
         END IF;
         UPDATE public.event_alert_digests d
         SET status = CASE WHEN found = '[]' THEN 'skipped' ELSE 'sending' END, events = found,
@@ -329,7 +348,7 @@ BEGIN
     END IF;
 
     FOR rec IN
-        SELECT sub.id, sub.email
+        SELECT sub.id, sub.email, sub.all_events
         FROM public.event_alert_subscriptions sub
         WHERE sub.status = 'active'
           AND (s.mode = 'test' OR sub.confirmed_at < w.opens_at)
@@ -350,7 +369,7 @@ BEGIN
         EXIT WHEN given >= p_limit OR room <= 0;
         found := public.event_alert_matches(rec.id, ARRAY(
             SELECT st.tag_id FROM public.event_alert_subscription_tags st WHERE st.subscription_id = rec.id),
-            from_time, to_time, late AND s.last_minute_untagged);
+            from_time, to_time, late AND s.last_minute_untagged, rec.all_events);
         INSERT INTO public.event_alert_digests (subscription_id, kind, week_start, status, events, attempts, claimed_at)
         VALUES (rec.id, p_kind, w.week_start, CASE WHEN found = '[]' THEN 'skipped' ELSE 'sending' END, found,
                 CASE WHEN found = '[]' THEN 0 ELSE 1 END, p_now)
@@ -366,7 +385,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.event_alert_claim_confirmations(p_limit int)
-RETURNS TABLE (token_id uuid, email text, topics text[], token text, last_minute boolean)
+RETURNS TABLE (token_id uuid, email text, topics text[], token text, last_minute boolean, all_events boolean)
 LANGUAGE plpgsql SET search_path = '' AS $$
 #variable_conflict use_column
 BEGIN
@@ -386,11 +405,11 @@ BEGIN
         UPDATE public.event_alert_tokens t
         SET send_status = 'sending', attempts = t.attempts + 1, claimed_at = now()
         FROM next WHERE t.id = next.id
-        RETURNING t.id, t.subscription_id, t.tag_ids, t.last_minute
+        RETURNING t.id, t.subscription_id, t.tag_ids, t.last_minute, t.all_events
     )
     SELECT c.id, sub.email,
            ARRAY(SELECT g.name FROM public.tags g WHERE g.id = ANY (c.tag_ids) ORDER BY g.name),
-           public.event_alert_token_value(c.id), c.last_minute
+           public.event_alert_token_value(c.id), c.last_minute, c.all_events
     FROM claimed c JOIN public.event_alert_subscriptions sub ON sub.id = c.subscription_id;
 END $$;
 
@@ -410,13 +429,14 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
         FROM public.event_alert_subscriptions
     ), would AS (
         SELECT jsonb_array_length(public.event_alert_matches(sub.id, ARRAY(
-            SELECT st.tag_id FROM public.event_alert_subscription_tags st WHERE st.subscription_id = sub.id))) AS n
+            SELECT st.tag_id FROM public.event_alert_subscription_tags st WHERE st.subscription_id = sub.id),
+            p_all => sub.all_events)) AS n
         FROM public.event_alert_subscriptions sub WHERE sub.status = 'active'
     ), late AS (
         SELECT jsonb_array_length(public.event_alert_matches(sub.id, ARRAY(
             SELECT st.tag_id FROM public.event_alert_subscription_tags st WHERE st.subscription_id = sub.id),
             now() + interval '2 hours', now() + interval '3 days',
-            (SELECT last_minute_untagged FROM public.event_alert_settings))) AS n
+            (SELECT last_minute_untagged FROM public.event_alert_settings), sub.all_events)) AS n
         FROM public.event_alert_subscriptions sub WHERE sub.status = 'active' AND sub.last_minute
     )
     SELECT jsonb_build_object(
@@ -427,6 +447,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
         'confirmations_failed', (SELECT count(*) FROM public.event_alert_tokens WHERE send_status = 'failed'),
         'next_digest', (SELECT jsonb_build_object('emails', count(*) FILTER (WHERE n > 0),
                                                   'nothing_new', count(*) FILTER (WHERE n = 0)) FROM would),
+        'all_events', (SELECT count(*) FROM public.event_alert_subscriptions WHERE status = 'active' AND all_events),
         'last_minute', jsonb_build_object(
             'subscribers', (SELECT count(*) FROM late), 'emails_now', (SELECT count(*) FROM late WHERE n > 0),
             'per_day', (SELECT last_minute_per_day FROM public.event_alert_settings),

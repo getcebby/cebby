@@ -1,37 +1,64 @@
 ---
-/** The weekly email's sign-up form. The page around it gives the heading. */
+/**
+ * The weekly email's sign-up form: one box and one button. The page around it gives the heading.
+ * With `selected`, the choices are a line of text until someone presses Change.
+ */
 import type { Topic } from '../lib/alerts';
 import LastMinuteChoice from './LastMinuteChoice.astro';
 import TopicPicker from './TopicPicker.astro';
 
 interface Props {
     topics: Topic[];
+    selected?: 'all' | number[];
+    /** Said before the choices, in the same line. */
+    lead?: string;
 }
 
-const { topics } = Astro.props;
+const { topics, selected, lead } = Astro.props;
+const names = selected === 'all' ? [] : topics.filter((topic) => selected?.includes(topic.id)).map((t) => t.name);
+const about = new Intl.ListFormat('en').format(names);
 ---
 
 <div class="signup">
-    <p>
-        Pick your topics and get one email on Monday at 9:00 AM with what's new. No new events, no email. You don't need
-        an account.
-    </p>
+    {!selected && <p>One email on Monday at 9:00 AM. No new events, no email.</p>}
     <form data-alert-signup>
-        <TopicPicker topics={topics} legend="Topics" />
-        <LastMinuteChoice />
-        <label class="signup-email">
-            <span>Email</span>
-            <input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" />
-        </label>
+        {
+            selected && (
+                <p class="signup-line" data-alert-line>
+                    {lead} Mondays only, {selected === 'all' ? '' : 'about '}
+                    <strong>{selected === 'all' ? 'all tech events' : about}</strong>.{' '}
+                    <button type="button" class="signup-quiet" data-alert-change aria-label="Change what you get">
+                        Change
+                    </button>
+                </p>
+            )
+        }
+        <div class="signup-choices" data-alert-choices hidden={!!selected}>
+            <TopicPicker topics={topics} legend="What are you into?" selected={selected} />
+            <LastMinuteChoice />
+        </div>
+        <div class="signup-field">
+            <input
+                type="email"
+                name="email"
+                required
+                maxlength="254"
+                autocomplete="email"
+                aria-label="Your email address"
+                placeholder="you@example.com"
+            />
+            <button type="submit" class="press-sm">Email me</button>
+        </div>
         {/* Only bots fill this in. */}
         <input type="text" name="website" class="signup-trap" tabindex="-1" autocomplete="off" aria-hidden="true" />
-        <button type="submit" class="btn btn-main">Send me the weekly email</button>
-        <p class="signup-note">
-            We use your address only for these emails, and every one has an unsubscribe link. <a href="/privacy#weekly-email"
-                >How we handle it</a
-            >.
-        </p>
         <p class="signup-status" data-alert-status role="status"></p>
+        {
+            !selected && (
+                <p class="signup-note">
+                    Unsubscribe any time. <a href="/privacy#weekly-email">Privacy</a>
+                </p>
+            )
+        }
     </form>
     <div class="signup-done" data-alert-done tabindex="-1" hidden>
         <h3>Check your email</h3>
@@ -39,62 +66,93 @@ const { topics } = Astro.props;
             Open the link we sent to confirm. It works for 48 hours. If nothing arrives in a few minutes, look in your spam
             folder.
         </p>
+        <p class="signup-note"><a href="/privacy#weekly-email">How we handle your address</a></p>
     </div>
 </div>
 
 <style>
     .signup {
-        max-width: 38rem;
-        line-height: 1.6;
+        max-width: 34rem;
+        line-height: 1.55;
+        text-align: left;
     }
-    form {
+    form,
+    .signup-choices {
         display: grid;
-        gap: 1.25rem;
+        gap: 1rem;
+    }
+    p + form {
         margin-top: 1.25rem;
     }
-    form[hidden] {
+    form[hidden],
+    .signup-choices[hidden] {
         display: none;
     }
-    .signup-email {
-        display: grid;
-        gap: 0.4rem;
-        max-width: 24rem;
-        font-weight: 700;
+    .signup-line {
+        opacity: 0.9;
     }
-    /* 16px, or an iPhone zooms in when the field is tapped. */
-    .signup-email input {
-        width: 100%;
-        min-height: 3rem;
-        padding: 0 1rem;
-        border-radius: 14px;
+    .signup-quiet,
+    .signup-note a {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .signup-quiet {
+        /* A bigger place to tap than the word is. */
+        margin: -0.75rem;
+        padding: 0.75rem;
+    }
+    .signup-field {
+        display: flex;
+        max-width: 28rem;
+        padding: 5px;
+        border-radius: 999px;
         background: #fff;
-        color: #12183d;
         box-shadow: inset 0 0 0 1.5px rgb(18 24 61 / 0.24);
-        font-size: 1rem;
-        font-weight: 400;
     }
-    .signup-email input::placeholder {
-        color: #69718f;
-    }
-    .signup-email input:focus-visible {
+    .signup-field:has(input:focus-visible) {
         outline: 3px solid var(--focus, #7e22ce);
         outline-offset: 3px;
+    }
+    /* 16px, or an iPhone zooms in when the field is tapped. */
+    .signup-field input {
+        flex: 1;
+        width: 0;
+        min-width: 0;
+        min-height: 2.75rem;
+        padding: 0 0.5rem 0 1rem;
+        border-radius: 999px;
+        background: none;
+        color: #12183d;
+        font-size: 1rem;
+        outline: none;
+    }
+    .signup-field input::placeholder {
+        color: #69718f;
+    }
+    .signup-field button {
+        flex: none;
+        min-height: 2.75rem;
+        padding: 0 1.25rem;
+        border-radius: 999px;
+        background: #7e22ce;
+        color: #fff;
+        font-size: 0.9375rem;
+        font-weight: 700;
+    }
+    .signup-field button:hover {
+        background: #6b1cb0;
+    }
+    .signup-field button:disabled {
+        opacity: 0.65;
+        cursor: wait;
     }
     .signup-trap {
         position: absolute;
         left: -9999px;
     }
-    button {
-        justify-self: start;
-    }
     .signup-note {
         font-size: 0.875rem;
-        line-height: 1.5;
-    }
-    .signup-note a {
-        font-weight: 700;
-        text-decoration: underline;
-        text-underline-offset: 4px;
+        opacity: 0.85;
     }
     .signup-status {
         font-weight: 700;
@@ -103,8 +161,12 @@ const { topics } = Astro.props;
         display: none;
     }
     .signup-done {
-        margin-top: 1.5rem;
+        display: grid;
+        gap: 0.5rem;
         outline: none;
+    }
+    .signup-done[hidden] {
+        display: none;
     }
     .signup-done h3 {
         font-family: var(--font-sky);

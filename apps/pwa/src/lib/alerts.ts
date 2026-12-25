@@ -92,6 +92,7 @@ export const subscribe: Handler = async (body, request) => {
         p_ip: request.headers.get('cf-connecting-ip'),
         p_consent_version: CONSENT_VERSION,
         p_last_minute: body.lastMinute === true,
+        p_all_events: body.allEvents === true,
     });
     const status: Record<string, number> = { ok: 200, invalid: 400, slow_down: 429, busy: 503, closed: 503 };
     return reply({ state }, status[state] ?? 500);
@@ -110,6 +111,7 @@ export const setTopics = withToken('event_alert_set_topics', (body) => ({
     p_tag_ids: topicIds(body.topics),
     // Null leaves the choice as it is.
     p_last_minute: typeof body.lastMinute === 'boolean' ? body.lastMinute : null,
+    p_all_events: body.allEvents === true,
 }));
 export const confirm = withToken('event_alert_confirm');
 export const unsubscribe = withToken('event_alert_unsubscribe');

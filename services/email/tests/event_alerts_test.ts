@@ -147,21 +147,31 @@ describe('the emails', () => {
         const { html, text, subject } = digest([event]);
         for (const part of [html.replaceAll('&amp;', '&'), text]) {
             for (const want of ['Cebu AI Night', 'Sat, Jan 9, 6:00 PM', 'PHT', 'IT Park', 'GDG Cebu and PizzaPy', 'AI & Machine Learning',
-                'via Luma', 'https://luma.com/ai', '/events/cebu-ai-night', '/alerts/manage#m', '/alerts/unsubscribe#u']) {
+                '/events/cebu-ai-night', '/alerts/manage#m', '/alerts/unsubscribe#u']) {
                 expect(part).toContain(want);
             }
         }
         expect(subject).toBe('New: Cebu AI Night');
     });
+    it('has one link for each event, and says nothing about a missing topic in the weekly email', () => {
+        const { html } = digest([{ ...event, topics: [] }]);
+        expect(html.match(/\/events\/cebu-ai-night/g)).toHaveLength(1);
+        expect(html).toContain('PizzaPy · via\u00a0Luma</p>');
+    });
+    it('has one picture, which says cebby when a mail app blocks it', () => {
+        const { html } = digest([event]);
+        expect(html.match(/<img[^>]*>/g)).toHaveLength(1);
+        expect(html).toMatch(/<img src="https:\/\/www\.getcebby\.com\/email\/cebu-morning\.jpg"[^>]*alt="cebby"/);
+    });
     it('cannot be broken by a scraped title', () => {
-        const { html, text, subject } = digest([{ ...event, name: '<img src=x onerror=1>\r\nBcc: x@y.z', source_url: 'https://a.b/"><script>' }]);
-        expect(html).not.toContain('<img');
+        const { html, text, subject } = digest([{ ...event, name: '<img src=x onerror=1>\r\nBcc: x@y.z', slug: '"><script>' }]);
+        expect(html).not.toContain('<img src=x');
         expect(html).not.toContain('<script');
         expect(subject).not.toMatch(/[\r\n]/);
         expect(text).not.toContain('\nBcc:');
     });
     it('asks to confirm, and says how to do nothing', () => {
-        const { html, text } = confirmationEmail({ token: 't0k', topics: ['Web3', 'Design', 'Mobile'], lastMinute: false, siteUrl: 'https://www.getcebby.com' });
+        const { html, text } = confirmationEmail({ token: 't0k', topics: ['Web3', 'Design', 'Mobile'], allEvents: false, lastMinute: false, siteUrl: 'https://www.getcebby.com' });
         for (const part of [html, text]) {
             expect(part).toContain('https://www.getcebby.com/alerts/confirm#t0k');
             expect(part).toContain('Web3, Design and Mobile');
@@ -169,9 +179,9 @@ describe('the emails', () => {
             expect(part).not.toContain('last-minute');
         }
     });
-    it('names the last-minute email when someone asked for it', () => {
-        const { html, text } = confirmationEmail({ token: 't', topics: ['Web3'], lastMinute: true, siteUrl: 'https://x.test' });
-        for (const part of [html, text]) expect(part).toContain('last-minute email, two a week at most');
+    it('names all events and the last-minute email when someone asked for them', () => {
+        const { html, text } = confirmationEmail({ token: 't', topics: [], allEvents: true, lastMinute: true, siteUrl: 'https://x.test' });
+        for (const part of [html, text]) expect(part).toMatch(/every new Cebu tech event(<\/strong>)?\.[^]*last-minute email, two a week at most/);
     });
     it('says why a last-minute email came, and what has no topic', () => {
         const mail = digestEmail({
@@ -181,7 +191,7 @@ describe('the emails', () => {
         expect(mail.subject).toBe('Coming up soon: Cebu AI Night');
         for (const part of [mail.html, mail.text]) {
             for (const want of ['An event coming up soon', 'It starts in the next three days', 'No topic yet', 'two a week at most',
-                'stop last-minute emails', '/alerts/manage#m', '/alerts/unsubscribe#u']) {
+                '/alerts/manage#m', '/alerts/unsubscribe#u']) {
                 expect(part).toContain(want);
             }
         }

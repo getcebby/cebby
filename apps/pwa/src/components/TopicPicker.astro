@@ -1,22 +1,33 @@
 ---
-/** Topics as buttons you can press more than one of. Colours come from the page around it. */
+/** All tech events, or the topics you pick. Plain tick boxes, so nothing here looks like the button that sends. */
 import type { Topic } from '../lib/alerts';
 
 interface Props {
     topics: Topic[];
     legend: string;
+    /** What starts ticked. */
+    selected?: 'all' | number[];
 }
 
-const { topics, legend } = Astro.props;
+const { topics, legend, selected = [] } = Astro.props;
 ---
 
-<fieldset class="topics">
+<fieldset class="topics" data-alert-choice>
     <legend>{legend}</legend>
     <div>
+        <label class="everything">
+            <input type="checkbox" name="all_events" checked={selected === 'all'} />
+            <span>All tech events</span>
+        </label>
         {
             topics.map((topic) => (
                 <label>
-                    <input type="checkbox" name="topics" value={topic.id} />
+                    <input
+                        type="checkbox"
+                        name="topics"
+                        value={topic.id}
+                        checked={selected !== 'all' && selected.includes(topic.id)}
+                    />
                     <span>{topic.name}</span>
                 </label>
             ))
@@ -29,60 +40,38 @@ const { topics, legend } = Astro.props;
         min-width: 0;
         padding: 0;
         border: 0;
+        text-align: left;
     }
     legend {
-        margin-bottom: 0.625rem;
+        margin-bottom: 0.375rem;
         font-weight: 700;
     }
     div {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+        gap: 0 1rem;
+        max-width: 34rem;
     }
     label {
-        position: relative;
+        display: flex;
+        gap: 0.625rem;
+        min-height: 2.75rem;
+        padding: 0.6rem 0;
+        line-height: 1.4;
         cursor: pointer;
+    }
+    .everything {
+        grid-column: 1 / -1;
     }
     input {
-        position: absolute;
-        inset: 0;
-        opacity: 0;
-        cursor: pointer;
+        flex: none;
+        width: 1.25rem;
+        height: 1.25rem;
+        margin-top: 0.1rem;
+        accent-color: #7e22ce;
     }
-    span {
-        display: flex;
-        align-items: center;
-        min-height: 2.75rem;
-        padding: 0 1.1rem;
-        border-radius: 999px;
-        background: #fff;
-        color: #12183d;
-        box-shadow: inset 0 0 0 1.5px rgb(18 24 61 / 0.24);
-        font-size: 0.9375rem;
-        font-weight: 700;
-    }
-    input:checked + span {
-        background: #7e22ce;
-        color: #fff;
-        box-shadow: none;
-    }
-    /* A tick too, so colour isn't the only sign. */
-    input:checked + span::before {
-        content: '';
-        width: 0.7em;
-        height: 0.4em;
-        margin: -0.2em 0.6em 0 0;
-        border: solid currentColor;
-        border-width: 0 0 2px 2px;
-        rotate: -45deg;
-    }
-    input:focus-visible + span {
+    input:focus-visible {
         outline: 3px solid var(--focus, #7e22ce);
         outline-offset: 3px;
-    }
-    @media (forced-colors: active) {
-        input:checked + span {
-            outline: 3px solid;
-        }
     }
 </style>

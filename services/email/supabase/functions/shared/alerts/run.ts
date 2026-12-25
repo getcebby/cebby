@@ -32,12 +32,18 @@ interface Job {
 async function claim(action: Action, deps: RunDeps): Promise<Job[]> {
     if (action === 'confirmations') {
         const rows = (await deps.rpc('event_alert_claim_confirmations', { p_limit: BATCH })) as
-            | { token_id: string; email: string; topics: string[]; token: string; last_minute: boolean }[]
+            | { token_id: string; email: string; topics: string[]; token: string; last_minute: boolean; all_events: boolean }[]
             | null;
         return (rows ?? []).map((row) => ({
             ref: row.token_id,
             to: row.email,
-            content: confirmationEmail({ token: row.token, topics: row.topics, lastMinute: row.last_minute, siteUrl: deps.siteUrl }),
+            content: confirmationEmail({
+                token: row.token,
+                topics: row.topics,
+                allEvents: row.all_events,
+                lastMinute: row.last_minute,
+                siteUrl: deps.siteUrl,
+            }),
         }));
     }
     const rows = (await deps.rpc('event_alert_claim_digests', {
