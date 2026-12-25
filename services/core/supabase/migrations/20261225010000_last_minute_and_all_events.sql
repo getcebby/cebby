@@ -232,16 +232,16 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
                   SELECT 1 FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
                   WHERE et.event_id = e.id AND et.source = 'manual' AND t.kind = 'topic' AND t.is_canonical)))
           AND NOT EXISTS (
-              SELECT 1 FROM public.event_alert_digests u
-              CROSS JOIN LATERAL jsonb_array_elements(u.events) item
-              WHERE u.subscription_id = p_subscription_id AND (u.maybe_sent OR u.status IN ('sending', 'uncertain'))
-                AND (item ->> 'id')::bigint = e.id)
-          AND NOT EXISTS (
-              SELECT 1 FROM public.event_alert_delivered_events d JOIN public.events seen ON seen.id = d.event_id
-              WHERE d.subscription_id = p_subscription_id
-                AND (d.event_id = e.id OR (
-                    lower(btrim(seen.name)) = lower(btrim(e.name))
-                    AND (seen.start_time AT TIME ZONE 'Asia/Manila')::date = (e.start_time AT TIME ZONE 'Asia/Manila')::date)))
+              SELECT 1 FROM (
+                  SELECT d.event_id FROM public.event_alert_delivered_events d WHERE d.subscription_id = p_subscription_id
+                  UNION ALL
+                  SELECT (item ->> 'id')::bigint FROM public.event_alert_digests u
+                  CROSS JOIN LATERAL jsonb_array_elements(u.events) item
+                  WHERE u.subscription_id = p_subscription_id AND (u.maybe_sent OR u.status IN ('sending', 'uncertain'))
+              ) had JOIN public.events seen ON seen.id = had.event_id
+              WHERE seen.id = e.id OR (
+                  lower(btrim(seen.name)) = lower(btrim(e.name))
+                  AND (seen.start_time AT TIME ZONE 'Asia/Manila')::date = (e.start_time AT TIME ZONE 'Asia/Manila')::date))
         ORDER BY lower(btrim(e.name)), (e.start_time AT TIME ZONE 'Asia/Manila')::date, e.id
     ), picked AS (
         SELECT * FROM matched ORDER BY start_time, id LIMIT 8

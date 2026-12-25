@@ -1,7 +1,7 @@
 -- The last-minute email (who gets it, which events, how often, and never twice) and all tech events.
 -- Everything rolls back, as in event_alerts_test.sql. 4 January 2027 is a Monday.
 BEGIN;
-SELECT plan(45);
+SELECT plan(46);
 
 UPDATE public.event_alert_settings SET functions_url = 'http://127.0.0.1:9', mode = 'live', confirmations_per_day = 1000;
 DELETE FROM public.event_alert_subscriptions;
@@ -126,6 +126,8 @@ SELECT public.event_alert_finish_digest((SELECT digest_id FROM u), 'uncertain', 
 SELECT is((SELECT digest_id FROM public.event_alert_claim_digests(10, '2027-01-26 09:05+08', 'last_minute')), (SELECT digest_id FROM u), 'a retry is the same email');
 SELECT public.event_alert_finish_digest((SELECT digest_id FROM u), 'uncertain', p_wait => '0');
 SELECT is(pg_temp.run('2027-01-27 09:00+08'), '{}', 'what may have gone out is not sent again the next day');
+SELECT pg_temp.event('unclear ', '2027-01-28 19:00+08', '{ai}');
+SELECT is(pg_temp.run('2027-01-28 09:00+08'), '{}', 'nor is a second listing of the same event');
 SELECT public.event_alert_provider_report('failed', (SELECT digest_id FROM u));
 
 -- ---- turning it off, and everyone else ----
