@@ -6,3 +6,12 @@ packages:
 onlyBuiltDependencies:
   - esbuild
   - workerd
+
+# Versions with critical security fixes, for packages that others bring in.
+# Remove a line once every parent asks for a fixed version by itself.
+overrides:
+  basic-ftp@<5.2.0: ^5.2.0
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
+  handlebars@<4.7.10: ^4.7.10
+  tar@>=7.0.0 <7.5.19: ^7.5.19
+  vite@>=6.0.0 <6.4.6: ^6.4.6
