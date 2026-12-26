@@ -15,6 +15,7 @@ const contents = [
     { id: 'events', title: 'Events' },
     { id: 'event', title: 'One event' },
     { id: 'communities', title: 'Communities' },
+    { id: 'errors', title: 'Errors' },
     { id: 'know', title: 'Good to know' },
 ];
 
@@ -25,6 +26,20 @@ const filters = [
     ['limit', 'How many events to send, up to 500. 100 is the default.'],
     ['page', 'Which page of the results. 1 is the default.'],
 ];
+
+const errors = [
+    ['400', "invalid_parameter: a filter has a value we can't use."],
+    ['404', 'not_found: there is no such event, community or address.'],
+    ['405', 'method_not_allowed: the API is read-only, so only GET works.'],
+    ['503', "unavailable: Cebby can't read its events. Try again in a minute."],
+];
+
+const errorExample = `{
+  "error": {
+    "code": "invalid_parameter",
+    "message": "when must be upcoming, past or all"
+  }
+}`;
 
 const eventExample = `{
   "id": "1775858457087",
@@ -82,6 +97,10 @@ const communityExample = `{
                 <a href="/api/v1/events?when=upcoming&limit=5" class="text-link">See the next five events</a> as the API
                 sends them.
             </p>
+            <p>
+                Tools that read OpenAPI can use the
+                <a href="/api/v1/openapi.json" class="text-link">full description of the API</a>.
+            </p>
         </section>
 
         <section id="events">
@@ -124,13 +143,34 @@ const communityExample = `{
                 id:
             </p>
             <pre tabindex="0"><code>GET /api/v1/events?community=owasp-cebu</code></pre>
+            <p>For one community, add its id to the address:</p>
+            <pre tabindex="0"><code>GET /api/v1/communities/owasp-cebu</code></pre>
+        </section>
+
+        <section id="errors">
+            <h2>Errors</h2>
+            <pre tabindex="0"><code>{errorExample}</code></pre>
+            <p>Check the <code>code</code> in your own code. The <code>message</code> is for people, and can change.</p>
+            <dl>
+                {
+                    errors.map(([name, text]) => (
+                        <div>
+                            <dt>{name}</dt>
+                            <dd>{text}</dd>
+                        </div>
+                    ))
+                }
+            </dl>
         </section>
 
         <section id="know">
             <h2>Good to know</h2>
             <ul>
                 <li>Times are in Cebu time.</li>
-                <li>Answers can be up to ten minutes old.</li>
+                <li>
+                    Answers can be up to 20 minutes old, or older when our database is down. <code>generated_at</code> says
+                    when we read them.
+                </li>
                 <li>A cancelled event stays in the list, with <code>status</code> set to <code>cancelled</code>.</li>
                 <li>
                     <code>null</code> means we don't know. When <code>is_free</code> is null, the event may still cost money.
@@ -146,7 +186,8 @@ const communityExample = `{
                 </li>
                 <li>Say that the events come from Cebby, with a link, so people can check them.</li>
                 <li>We may add fields to v1. We won't rename or remove any without a new version.</li>
-                <li>When something is wrong, the answer has an <code>error</code> that says what to fix.</li>
+                <li>Ask at most once every few minutes, and keep the answer. Nothing changes faster than that.</li>
+                <li>An event can disappear, when it turns out to be a duplicate or not a Cebu tech event.</li>
             </ul>
             <p>
                 Building something with it, or missing something? Write to

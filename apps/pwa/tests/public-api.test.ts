@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMUNITIES, TOPICS } from '../src/data/communities';
+import * as schema from '../src/lib/public-api-schema';
 
 const db = vi.hoisted(() => ({ events: [] as any[], accounts: [] as any[], error: null as unknown, reads: 0 }));
 vi.mock('../src/lib/supabase', () => ({
@@ -24,7 +25,10 @@ vi.mock('../src/lib/supabase', () => ({
 
 const events = await import('../src/pages/api/v1/events/index');
 const oneEvent = await import('../src/pages/api/v1/events/[id]');
-const communities = await import('../src/pages/api/v1/communities');
+const communities = await import('../src/pages/api/v1/communities/index');
+const oneCommunity = await import('../src/pages/api/v1/communities/[id]');
+const openapi = await import('../src/pages/api/v1/openapi.json');
+const rest = await import('../src/pages/api/v1/[...path]');
 
 const get = async (route: { GET: (context: any) => Promise<Response> }, query = '', params = {}, locals = {}) => {
     const response = await route.GET({
@@ -92,7 +96,8 @@ describe('events', () => {
             const { response } = await get(events, query);
             expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
         }
-        expect(events.OPTIONS().headers.get('Access-Control-Allow-Origin')).toBe('*');
+        const request = new Request('https://www.getcebby.com/api/v1/events', { method: 'OPTIONS' });
+        expect(events.ALL({ request }).headers.get('Access-Control-Allow-Origin')).toBe('*');
     });
 
     it('writes times in Cebu time and filters by the day in Cebu', async () => {
@@ -140,18 +145,19 @@ describe('events', () => {
     ])('refuses ?%s and says why', async (query) => {
         const { status, body } = await get(events, `?${query}`);
         expect(status).toBe(400);
-        expect(body.error).toBeTruthy();
+        expect(schema.errorAnswer.parse(body).error.code).toBe('invalid_parameter');
     });
 
     it('answers 503 that no cache may keep when the database is down', async () => {
         db.error = { message: 'secret detail' };
         const { status, body, response } = await get(events);
         expect(status).toBe(503);
+        expect(schema.errorAnswer.parse(body).error.code).toBe('unavailable');
         expect(response.headers.get('Cache-Control')).toBe('no-store');
         expect(JSON.stringify(body)).not.toContain('secret');
     });
 
-    it('reads the database once, then answers from the cache', async () => {
+    it('reads the database once, then answers from the cache, even when the database goes down later', async () => {
         vi.stubGlobal('__DATE__', 'build');
         vi.stubEnv('DEV', false);
         const kept = new Map<string, Response>();
@@ -173,6 +179,16 @@ describe('events', () => {
         const second = await get(events, '?anything=else', {}, locals);
         expect(db.reads).toBe(reads);
         expect(second.body).toEqual(first.body);
+
+        vi.setSystemTime(Date.now() + 16 * 60_000);
+        await get(events, '', {}, locals);
+        await Promise.all(work);
+        expect(db.reads).toBeGreaterThan(reads);
+
+        vi.setSystemTime(Date.now() + 3 * 3_600_000);
+        db.error = { message: 'down' };
+        expect((await get(events, '', {}, locals)).body.total).toBe(4);
+
         vi.unstubAllGlobals();
         vi.unstubAllEnvs();
     });
@@ -219,5 +235,50 @@ describe('communities', () => {
         expect(new Set(ids).size).toBe(ids.length);
         expect(new Set(accounts).size).toBe(accounts.length);
         for (const topic of TOPICS) expect(COMMUNITIES.some(({ topics }) => topics.includes(topic))).toBe(true);
+    });
+});
+
+describe('what the API promises', () => {
+    it('sends exactly the shapes it publishes', async () => {
+        db.events.push(
+            event(6, 'Full', '2027-01-10T05:00:00+00:00', [pizzapy, venue], {
+                end_time: '2027-01-10T09:00:00+00:00',
+                status: 'cancelled',
+                is_free: true,
+                location: 'IT Park',
+                city: 'Cebu City',
+                location_details: { latitude: '10.3', longitude: '123.9' },
+                source_links: [{ id: 1, source: 'luma', url: 'https://luma.com/x' }],
+            }),
+        );
+        schema.eventsAnswer.parse((await get(events, '?limit=2')).body);
+        const { event: full } = schema.eventAnswer.parse((await get(oneEvent, '', { id: '6' })).body);
+        expect(full.coordinates).toEqual({ latitude: 10.3, longitude: 123.9 });
+        schema.communitiesAnswer.parse((await get(communities)).body);
+        schema.communityAnswer.parse((await get(oneCommunity, '', { id: 'pizzapy' })).body);
+        for (const route of [oneEvent, oneCommunity, rest]) {
+            const { status, body } = await get(route as never, '', { id: 'nope', path: 'nope' });
+            expect(status).toBe(404);
+            expect(schema.errorAnswer.parse(body).error.code).toBe('not_found');
+        }
+    });
+
+    it('answers HEAD like GET on every address', () => {
+        for (const route of [events, oneEvent, communities, oneCommunity, openapi, rest])
+            expect(route.HEAD).toBe(route.GET);
+    });
+
+    it('refuses to be written to', () => {
+        const request = new Request('https://www.getcebby.com/api/v1/events', { method: 'DELETE' });
+        const response = events.ALL({ request });
+        expect(response.status).toBe(405);
+        expect(response.headers.get('Allow')).toContain('GET');
+    });
+
+    it('describes every address in the OpenAPI file', async () => {
+        const file = (await openapi.GET().json()) as any;
+        expect(Object.keys(file.paths)).toEqual(['/events', '/events/{id}', '/communities', '/communities/{id}']);
+        const answer = file.paths['/events'].get.responses[200].content['application/json'].schema;
+        expect(answer.properties.events.items.required).toContain('start_time');
     });
 });

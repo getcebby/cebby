@@ -1,6 +1,6 @@
 /**
  * The public API (/api/v1, documented at /developers). Other sites build on
- * these shapes: adding a field is fine, but renaming or removing one needs a v2.
+ * its shapes, which are in public-api-schema.ts.
  *
  * It leaves out descriptions and cover pictures on purpose. Those belong to the
  * organizers, and `url` and `sources` lead to them.
@@ -11,44 +11,26 @@ import type { EventFromDB } from '../types/database';
 import { toManilaIso } from '../utils/date';
 import { dedupeEvents } from '../utils/events';
 import { getSourceLinks } from './event-attribution';
+import type { ApiCommunity, ApiEvent, ErrorCode } from './public-api-schema';
 import { supabase } from './supabase';
 
 const SITE = 'https://www.getcebby.com';
-const CACHE_SECONDS = 300;
+/** The importers run every six hours, so a copy this old is still current. */
+const FRESH_MS = 15 * 60_000;
+/** An older copy is kept this long, to answer with when the database is down. */
+const KEEP_SECONDS = 86_400;
+/** How long a browser may keep an answer. */
+const ANSWER_SECONDS = 300;
 /** Supabase returns at most this many rows for one query. */
 const DB_PAGE = 1000;
 
-export interface ApiEvent {
-    id: string;
-    slug: string | null;
-    name: string;
-    url: string;
-    start_time: string;
-    end_time: string | null;
-    status: string;
-    format: string;
-    is_free: boolean | null;
-    location: string | null;
-    city: string | null;
-    coordinates: { latitude: number; longitude: number } | null;
-    organizers: { id: string; name: string; community_id: string | null }[];
-    sources: { source: string; url: string | null }[];
-}
-
-export interface ApiCommunity {
-    id: string;
-    name: string;
-    description: string | null;
-    topics: string[];
-    link: string | null;
-    logo: string | null;
-    organizer_ids: string[];
-}
+/** What is stored. Counts and next dates depend on the time, so they are worked out per request. */
+type StoredCommunity = Omit<ApiCommunity, 'event_count' | 'last_event_at' | 'next_event_at'>;
 
 export interface Directory {
     generated_at: string;
     events: ApiEvent[];
-    communities: ApiCommunity[];
+    communities: StoredCommunity[];
 }
 
 export interface AccountRow {
@@ -60,11 +42,11 @@ export interface AccountRow {
 
 export type EventRow = Pick<EventFromDB, 'name' | 'start_time' | 'end_time' | 'slug' | 'status' | 'source_links'> & {
     id: number;
-    format: string;
+    format: ApiEvent['format'];
     is_free: boolean | null;
     location: string | null;
     city: string | null;
-    location_details: { latitude?: number; longitude?: number } | null;
+    location_details: { latitude?: number | string; longitude?: number | string } | null;
     primary_source_link_id: number | null;
     organizers: { position: number; accounts: { account_id: string; name: string } | null }[];
 };
@@ -101,12 +83,13 @@ export function buildDirectory(accounts: AccountRow[], rows: EventRow[], now = n
             url: `${SITE}/events/${row.slug || row.id}`,
             start_time: toManilaIso(row.start_time)!,
             end_time: toManilaIso(row.end_time),
-            status: row.status ?? 'published',
+            status: row.status === 'cancelled' ? 'cancelled' : 'published',
             format: row.format,
             is_free: row.is_free,
             location: row.location,
             city: row.city,
-            coordinates: latitude != null && longitude != null ? { latitude, longitude } : null,
+            // Some older rows hold them as text.
+            coordinates: latitude && longitude ? { latitude: Number(latitude), longitude: Number(longitude) } : null,
             organizers: [...row.organizers]
                 .sort((a, b) => a.position - b.position)
                 .flatMap(({ accounts: account }) =>
@@ -159,24 +142,34 @@ async function readDirectory(): Promise<Directory> {
 
 /**
  * Everything the API can answer with, read from the database at most once per
- * CACHE_SECONDS in each Cloudflare data centre. Every request is then filtered
- * from that copy, so a busy site, or odd query strings, can't load the database.
+ * FRESH_MS in each Cloudflare data centre. Every request is then filtered from
+ * that copy, so a busy site, or odd query strings, can't load the database.
  */
-export async function getDirectory(locals?: APIContext['locals']): Promise<Directory> {
-    const { caches, ctx } = (locals as { runtime?: any } | undefined)?.runtime ?? {};
-    if (!caches || import.meta.env.DEV) return readDirectory();
+async function getDirectory(locals: APIContext['locals']): Promise<Directory> {
+    const { caches, ctx } = locals.runtime ?? {};
+    if (!caches || !ctx || import.meta.env.DEV) return readDirectory();
 
-    const cache = caches.default as Cache;
+    const cache = caches.default as unknown as Cache;
     // The build is in the key, so a new version never reads an older one's shape.
     const key = `${SITE}/api/v1/directory?build=${encodeURIComponent(__DATE__)}`;
-    const copy = await cache.match(key).catch(() => undefined);
-    if (copy) return copy.json();
-
-    const directory = await readDirectory();
-    const stored = new Response(JSON.stringify(directory), {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${CACHE_SECONDS}` },
-    });
     // A cache that fails must never take the API down with it.
+    const copy: Directory | undefined = await cache
+        .match(key)
+        .then((response) => response?.json<Directory>())
+        .catch(() => undefined);
+    if (copy && Date.now() - Date.parse(copy.generated_at) < FRESH_MS) return copy;
+
+    let directory: Directory;
+    try {
+        directory = await readDirectory();
+    } catch (err) {
+        if (!copy) throw err;
+        console.error('Public API: sent an older copy,', err);
+        return copy;
+    }
+    const stored = new Response(JSON.stringify(directory), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${KEEP_SECONDS}` },
+    });
     ctx.waitUntil(cache.put(key, stored).catch((err: unknown) => console.error('API cache:', err)));
     return directory;
 }
@@ -187,24 +180,61 @@ export function isOver(event: ApiEvent, now = Date.now()): boolean {
     return end < now;
 }
 
+/** A community with what depends on the time. Events are stored soonest first. */
+export function withActivity(community: StoredCommunity, events: ApiEvent[], now = Date.now()): ApiCommunity {
+    const own = events.filter(({ organizers }) => organizers.some((host) => host.community_id === community.id));
+    return {
+        ...community,
+        event_count: own.length,
+        last_event_at: own.findLast((event) => Date.parse(event.start_time) <= now)?.start_time ?? null,
+        next_event_at: own.find((event) => event.status !== 'cancelled' && !isOver(event, now))?.start_time ?? null,
+    };
+}
+
 const CORS = {
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
     'Access-Control-Allow-Headers': '*',
+    'Access-Control-Max-Age': '86400',
 };
 
-export function json(body: unknown, status = 200): Response {
+export function json(body: unknown): Response {
     return new Response(JSON.stringify(body), {
-        status,
         headers: {
             ...CORS,
             'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': status === 200 ? `public, max-age=${CACHE_SECONDS}` : 'no-store',
+            'Cache-Control': `public, max-age=${ANSWER_SECONDS}`,
         },
     });
 }
 
-export const preflight = () => new Response(null, { status: 204, headers: CORS });
+const STATUS: Record<ErrorCode, number> = {
+    invalid_parameter: 400,
+    not_found: 404,
+    method_not_allowed: 405,
+    unavailable: 503,
+};
+
+export function failure(code: ErrorCode, message: string, headers: Record<string, string> = {}): Response {
+    return new Response(JSON.stringify({ error: { code, message } }), {
+        status: STATUS[code],
+        headers: {
+            ...CORS,
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            ...headers,
+        },
+    });
+}
+
+/**
+ * For every method a route doesn't have: browsers ask with OPTIONS first, and
+ * nothing here can be changed. Astro sends HEAD here too unless a route exports it.
+ */
+export const otherMethods = ({ request }: Pick<APIContext, 'request'>): Response =>
+    request.method === 'OPTIONS'
+        ? new Response(null, { status: 204, headers: CORS })
+        : failure('method_not_allowed', 'This API is read-only. Use GET.', { Allow: 'GET, HEAD, OPTIONS' });
 
 /** Answers with JSON that other sites may read, even when the database is down. */
 export function endpoint(answer: (directory: Directory, context: APIContext) => Response) {
@@ -213,7 +243,9 @@ export function endpoint(answer: (directory: Directory, context: APIContext) => 
             return answer(await getDirectory(context.locals), context);
         } catch (err) {
             console.error('Public API:', err);
-            return json({ error: 'Cebby could not read its events. Try again in a minute.' }, 503);
+            return failure('unavailable', 'Cebby could not read its events. Try again in a minute.', {
+                'Retry-After': '60',
+            });
         }
     };
 }

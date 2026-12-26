@@ -1,9 +1,9 @@
-import { endpoint, isOver, json, preflight } from '../../../../lib/public-api';
+import { endpoint, failure, isOver, json, otherMethods } from '../../../../lib/public-api';
+import { DEFAULT_LIMIT, MAX_LIMIT, WHEN } from '../../../../lib/public-api-schema';
 
 export const prerender = false;
 
-const DEFAULT_LIMIT = 100;
-const MAX_LIMIT = 500;
+const wrong = (message: string) => failure('invalid_parameter', message);
 
 /** A real calendar day, so 2026-02-30 is refused instead of quietly matching nothing. */
 const isDay = (value: string) =>
@@ -14,22 +14,21 @@ export const GET = endpoint(({ generated_at, events, communities }, { request })
     const param = (name: string) => url.searchParams.get(name) || null;
 
     const when = param('when') ?? 'all';
-    if (!['all', 'upcoming', 'past'].includes(when)) return json({ error: 'when must be upcoming, past or all' }, 400);
+    if (!WHEN.some((choice) => choice === when)) return wrong('when must be upcoming, past or all');
 
     const community = param('community');
     if (community && !communities.some(({ id }) => id === community))
-        return json({ error: `No community has the id "${community}". See /api/v1/communities` }, 400);
+        return wrong(`No community has the id "${community}". See /api/v1/communities`);
 
     const from = param('from');
     const to = param('to');
-    if ((from && !isDay(from)) || (to && !isDay(to)))
-        return json({ error: 'from and to must be dates, such as 2026-01-31' }, 400);
+    if ((from && !isDay(from)) || (to && !isDay(to))) return wrong('from and to must be dates, such as 2026-01-31');
 
     const limit = Number(param('limit') ?? DEFAULT_LIMIT);
     const page = Number(param('page') ?? 1);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT)
-        return json({ error: `limit must be a whole number from 1 to ${MAX_LIMIT}` }, 400);
-    if (!Number.isSafeInteger(page) || page < 1) return json({ error: 'page must be a whole number from 1' }, 400);
+        return wrong(`limit must be a whole number from 1 to ${MAX_LIMIT}`);
+    if (!Number.isSafeInteger(page) || page < 1) return wrong('page must be a whole number from 1');
 
     const now = Date.now();
     const found = events.filter((event) => {
@@ -54,4 +53,5 @@ export const GET = endpoint(({ generated_at, events, communities }, { request })
     return json({ generated_at, total: found.length, next, events: found.slice(start, start + limit) });
 });
 
-export const OPTIONS = preflight;
+export const HEAD = GET;
+export const ALL = otherMethods;
