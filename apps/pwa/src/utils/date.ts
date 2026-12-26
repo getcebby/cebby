@@ -38,6 +38,13 @@ export function getFormattedTime(date: string) {
 
 export const TIMEZONE = 'Asia/Manila';
 
+/** The same moment written in Cebu time, which is always +08:00: 2026-12-29T13:00:00+08:00. */
+export function toManilaIso(iso: string | null | undefined): string | null {
+    if (!iso) return null;
+    const seconds = Math.floor(new Date(iso).getTime() / 1000);
+    return new Date((seconds + 8 * 60 * 60) * 1000).toISOString().replace('.000Z', '+08:00');
+}
+
 /**
  * Return a new Date adjusted to the given timezone (defaults to Asia/Manila).
  */

@@ -1,0 +1,233 @@
+---
+export const prerender = true;
+
+import Layout from '../layouts/Layout.astro';
+import AppHeader from '../components/AppHeader.astro';
+import Reading from '../components/Reading.astro';
+import SEO from '../components/SEO.astro';
+import { TOPICS } from '../data/communities';
+
+const title = 'Cebby API - cebby';
+const metaDescription = 'Use Cebu tech events and communities from Cebby on your own site. Free, no key needed.';
+
+const contents = [
+    { id: 'start', title: 'Start here' },
+    { id: 'events', title: 'Events' },
+    { id: 'event', title: 'One event' },
+    { id: 'communities', title: 'Communities' },
+    { id: 'errors', title: 'Errors' },
+    { id: 'know', title: 'Good to know' },
+];
+
+const filters = [
+    ['when', 'upcoming, past or all. All is the default.'],
+    ['community', 'A community id, such as pizzapy.'],
+    ['from, to', 'Days in Cebu time, such as 2026-01-31. Both days count.'],
+    ['limit', 'How many events to send, up to 500. 100 is the default.'],
+    ['page', 'Which page of the results. 1 is the default.'],
+];
+
+const errors = [
+    ['400', "invalid_parameter: a filter has a value we can't use."],
+    ['404', 'not_found: there is no such event, community or address.'],
+    ['405', 'method_not_allowed: the API is read-only, so only GET works.'],
+    ['503', "unavailable: Cebby can't read its events. Try again in a minute."],
+];
+
+const errorExample = `{
+  "error": {
+    "code": "invalid_parameter",
+    "message": "when must be upcoming, past or all"
+  }
+}`;
+
+const eventExample = `{
+  "id": "1775858457087",
+  "slug": "aws-builders-year-end-showcase--1775858457087",
+  "name": "AWS Builders Year End Showcase",
+  "url": "https://www.getcebby.com/events/aws-builders-year-end-showcase--1775858457087",
+  "start_time": "2026-12-29T13:00:00+08:00",
+  "end_time": "2026-12-29T17:00:00+08:00",
+  "status": "published",
+  "format": "in_person",
+  "is_free": null,
+  "location": "DOST 7 Cebu Innovation Hub (Cebu iHUB), 8VGW+8H2, Cebu City, 6000 Cebu, Philippines",
+  "city": "Cebu City",
+  "coordinates": { "latitude": 10.325718, "longitude": 123.896619 },
+  "organizers": [
+    {
+      "id": "aws-sbg-at-cebu-technological-university",
+      "name": "AWS SBG at Cebu Technological University",
+      "community_id": "aws-students"
+    }
+  ],
+  "sources": [{ "source": "meetup", "url": "https://www.meetup.com/…" }]
+}`;
+
+const communityExample = `{
+  "id": "owasp-cebu",
+  "name": "OWASP Cebu",
+  "description": "Application security: workshops and the APEX exchange.",
+  "topics": ["Security"],
+  "link": "https://www.facebook.com/561732450361447",
+  "logo": "https://images.getcebby.com/partners/owasp-cebu-logo.jpg",
+  "organizer_ids": ["561732450361447"],
+  "event_count": 4,
+  "last_event_at": "2026-10-17T08:00:00+08:00",
+  "next_event_at": null
+}`;
+---
+
+<Layout title={title} showFooter={true}>
+    <Fragment slot="head">
+        <SEO title={title} description={metaDescription} />
+    </Fragment>
+
+    <AppHeader title="Cebby API" place="itpark" />
+
+    <Reading contents={contents}>
+        <section id="start">
+            <h2>Start here</h2>
+            <p>
+                Use Cebu's tech events and communities on your own site or app. It's free, and you don't need a key. It
+                works from a web page or a server.
+            </p>
+            <pre tabindex="0"><code>https://www.getcebby.com/api/v1/events?when=upcoming</code></pre>
+            <p>
+                <a href="/api/v1/events?when=upcoming&limit=5" class="text-link">See the next five events</a> as the API
+                sends them.
+            </p>
+            <p>
+                Tools that read OpenAPI can use the
+                <a href="/api/v1/openapi.json" class="text-link">full description of the API</a>.
+            </p>
+        </section>
+
+        <section id="events">
+            <h2>Events</h2>
+            <pre tabindex="0"><code>GET /api/v1/events</code></pre>
+            <p>Upcoming events come soonest first. Past events, and the full list, come newest first.</p>
+            <dl>
+                {
+                    filters.map(([name, text]) => (
+                        <div>
+                            <dt>{name}</dt>
+                            <dd>{text}</dd>
+                        </div>
+                    ))
+                }
+            </dl>
+            <p>
+                The answer has the <code>events</code>, the <code>total</code> that match, and <code>next</code>, the
+                address of the next page. On the last page, <code>next</code> is null. Each event looks like this:
+            </p>
+            <pre tabindex="0"><code>{eventExample}</code></pre>
+        </section>
+
+        <section id="event">
+            <h2>One event</h2>
+            <pre tabindex="0"><code>GET /api/v1/events/1775858457087</code></pre>
+            <p>Use its id or its slug. A slug can change when an event is renamed, so save the id.</p>
+        </section>
+
+        <section id="communities">
+            <h2>Communities</h2>
+            <pre tabindex="0"><code>GET /api/v1/communities</code></pre>
+            <p>
+                One group can post under several names. AWS User Group Cebu has four. A community brings them together
+                under one id, and that id doesn't change.
+            </p>
+            <pre tabindex="0"><code>{communityExample}</code></pre>
+            <p>
+                Topics are {TOPICS.slice(0, -1).join(', ')} and {TOPICS.at(-1)}. To get a community's events, use its
+                id:
+            </p>
+            <pre tabindex="0"><code>GET /api/v1/events?community=owasp-cebu</code></pre>
+            <p>For one community, add its id to the address:</p>
+            <pre tabindex="0"><code>GET /api/v1/communities/owasp-cebu</code></pre>
+        </section>
+
+        <section id="errors">
+            <h2>Errors</h2>
+            <pre tabindex="0"><code>{errorExample}</code></pre>
+            <p>Check the <code>code</code> in your own code. The <code>message</code> is for people, and can change.</p>
+            <dl>
+                {
+                    errors.map(([name, text]) => (
+                        <div>
+                            <dt>{name}</dt>
+                            <dd>{text}</dd>
+                        </div>
+                    ))
+                }
+            </dl>
+        </section>
+
+        <section id="know">
+            <h2>Good to know</h2>
+            <ul>
+                <li>Times are in Cebu time.</li>
+                <li>
+                    Answers can be up to 20 minutes old, or older when our database is down. <code>generated_at</code> says
+                    when we read them.
+                </li>
+                <li>A cancelled event stays in the list, with <code>status</code> set to <code>cancelled</code>.</li>
+                <li>
+                    <code>null</code> means we don't know. When <code>is_free</code> is null, the event may still cost money.
+                </li>
+                <li>
+                    An organizer without a <code>community_id</code> is a venue, company or person that isn't on our communities
+                    list.
+                </li>
+                <li>Early years are incomplete.</li>
+                <li>
+                    Descriptions and posters aren't included, because they belong to the organizers. Link to
+                    <code>url</code> or <code>sources</code> for those.
+                </li>
+                <li>Say that the events come from Cebby, with a link, so people can check them.</li>
+                <li>We may add fields to v1. We won't rename or remove any without a new version.</li>
+                <li>Ask at most once every few minutes, and keep the answer. Nothing changes faster than that.</li>
+                <li>An event can disappear, when it turns out to be a duplicate or not a Cebu tech event.</li>
+            </ul>
+            <p>
+                Building something with it, or missing something? Write to
+                <a href="mailto:hello@getcebby.com" class="text-link">hello@getcebby.com</a>.
+            </p>
+        </section>
+    </Reading>
+</Layout>
+
+<style>
+    pre {
+        margin: 1rem 0;
+        padding: 1rem 1.125rem;
+        overflow-x: auto;
+        border-radius: 0.75rem;
+        background: rgb(130 52 230 / 0.07);
+        font-size: 0.875rem;
+        line-height: 1.6;
+    }
+    code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    :is(p, li) > code {
+        font-size: 0.9em;
+    }
+    dl {
+        margin: 1.25rem 0;
+    }
+    dl div {
+        display: grid;
+        gap: 0.125rem 1.5rem;
+        padding: 0.75rem 0;
+        border-top: 1px solid rgb(0 0 0 / 0.1);
+    }
+    dt {
+        font-weight: 700;
+    }
+    @media (min-width: 640px) {
+        dl div {
+            grid-template-columns: 8rem minmax(0, 1fr);
+        }
+    }
+</style>

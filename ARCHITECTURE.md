@@ -332,6 +332,15 @@ Adding a state manager here is over-engineering — Cebby is read-heavy.
 | DB → Typesense sync | GitHub Action `.github/workflows/sync-typesense.yml` (NOT real-time) |
 | Service → email | Email queue → cron processor |
 
+### Public API (`/api/v1`)
+
+`/api/v1/events`, `/api/v1/communities`, one of either by id, and `/api/v1/openapi.json` are for other sites, with no key and CORS open to all. The docs are the page `/developers`. The other `/api/*` routes are Cebby's own and can change at any time.
+
+- `apps/pwa/src/lib/public-api.ts` reads all published and cancelled events into one copy, renewed every 15 minutes in Cloudflare's cache per data centre, and every request is filtered from it. One request renews an old copy while the others are answered from it. When the database is down it answers with a copy up to a day old and tries again once a minute. The reads use the anon key, so RLS applies.
+- `apps/pwa/src/data/communities.ts` is the hand-kept community list: ids, descriptions, topics and which accounts belong to each. A new account joins by itself only when it shares an organization with a listed one, or matches a listed prefix (the AWS campus groups).
+- `apps/pwa/src/lib/public-api-schema.ts` holds the shapes. The types, the OpenAPI file and the tests come from it.
+- Within v1, add fields but never rename or remove one, and never change a community id.
+
 ### Environment variables (PWA, via `astro.config.mjs` `env` schema)
 
 ```
