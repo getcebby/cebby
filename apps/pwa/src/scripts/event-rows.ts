@@ -1,5 +1,6 @@
 /** Builds EventRow.astro rows in the browser, from the page's own <template>. */
 import { rowView, type RowEvent } from '../lib/event-row';
+import { offLabel, UNLISTED } from '../lib/saved-events';
 
 const template = () => document.querySelector<HTMLTemplateElement>('template[data-event-row]')!;
 
@@ -7,7 +8,8 @@ export function eventRow(event: RowEvent): HTMLElement {
     const view = rowView(event);
     const row = template().content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
     const at = (name: string) => row.querySelector<HTMLElement>(`[data-part="${name}"]`)!;
-    row.href = view.href;
+    // An event Cebby no longer lists has no page to open.
+    if (event.status !== UNLISTED) row.href = view.href;
 
     const date = at('date');
     if (view.date) {
@@ -25,6 +27,15 @@ export function eventRow(event: RowEvent): HTMLElement {
     for (const key of ['name', 'when', 'where'] as const) {
         at(key).textContent = view[key];
         if (!view[key]) at(key).remove();
+    }
+
+    // The same look EventRow.astro gives a cancelled event.
+    const off = offLabel(event);
+    if (off) {
+        row.classList.add('is-off');
+        const when = row.querySelector<HTMLElement>('[data-part="when"]');
+        when?.classList.add('is-live');
+        if (when) when.textContent = off;
     }
 
     // Same names as the event page, so opening a row morphs. Layout.astro turns
