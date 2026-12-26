@@ -83,7 +83,10 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 /** OpenAPI 3.1 uses plain JSON Schema, so Zod can write that part. */
 export function openApi() {
     const body = (schema: z.ZodType) => {
-        const { $schema: _, ...rest } = z.toJSONSchema(schema);
+        const { $schema: _, ...rest } = z.toJSONSchema(schema, {
+            // The tests are strict about unknown fields. Sites must not be, since v1 may gain some.
+            override: ({ jsonSchema }) => void delete jsonSchema.additionalProperties,
+        });
         return { 'application/json': { schema: rest } };
     };
     const failure = (description: string) => ({ description, content: body(errorAnswer) });

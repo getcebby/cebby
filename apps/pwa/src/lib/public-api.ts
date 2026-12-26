@@ -19,6 +19,10 @@ const SITE = 'https://www.getcebby.com';
 const FRESH_MS = 15 * 60_000;
 /** An older copy is kept this long, to answer with when the database is down. */
 const KEEP_SECONDS = 86_400;
+/** While a copy is being renewed, or after a read failed, wait this long before asking the database again. */
+const RETRY_SECONDS = 60;
+/** Give up on a database that doesn't answer. */
+const DB_TIMEOUT_MS = 10_000;
 /** How long a browser may keep an answer. */
 const ANSWER_SECONDS = 300;
 /** Supabase returns at most this many rows for one query. */
@@ -110,11 +114,32 @@ export function buildDirectory(accounts: AccountRow[], rows: EventRow[], now = n
     return { generated_at: toManilaIso(now.toISOString())!, events, communities };
 }
 
+/** Supabase sends DB_PAGE rows at a time, so keep asking until a page isn't full. */
+async function readAll<Row>(
+    page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<Row[]> {
+    const rows: Row[] = [];
+    for (;;) {
+        const { data, error } = await page(rows.length, rows.length + DB_PAGE - 1);
+        if (error || !data) throw error ?? new Error('The database sent nothing.');
+        rows.push(...(data as Row[]));
+        if (data.length < DB_PAGE) return rows;
+    }
+}
+
 async function readDirectory(): Promise<Directory> {
-    const readEvents = async () => {
-        const rows: EventRow[] = [];
-        for (;;) {
-            const { data, error } = await supabase
+    const signal = AbortSignal.timeout(DB_TIMEOUT_MS);
+    const [accounts, events] = await Promise.all([
+        readAll<AccountRow>((from, to) =>
+            supabase
+                .from('accounts')
+                .select('account_id,name,organization_id,primary_photo')
+                .order('account_id')
+                .range(from, to)
+                .abortSignal(signal),
+        ),
+        readAll<EventRow>((from, to) =>
+            supabase
                 .from('events')
                 .select(
                     'id,slug,name,start_time,end_time,status,format,is_free,location,city,location_details,primary_source_link_id,organizers:event_organizers(position,accounts(account_id,name)),source_links:event_source_links!event_source_links_event_id_fkey(id,source,url)',
@@ -122,28 +147,20 @@ async function readDirectory(): Promise<Directory> {
                 .in('status', ['published', 'cancelled'])
                 .order('start_time')
                 .order('id')
-                .range(rows.length, rows.length + DB_PAGE - 1);
-            if (error) throw error;
-            rows.push(...(data as unknown as EventRow[]));
-            if (data.length < DB_PAGE) return rows;
-        }
-    };
-    const [accounts, rows] = await Promise.all([
-        supabase
-            .from('accounts')
-            .select('account_id,name,organization_id,primary_photo')
-            .order('account_id')
-            .limit(DB_PAGE),
-        readEvents(),
+                .range(from, to)
+                .abortSignal(signal),
+        ),
     ]);
-    if (accounts.error) throw accounts.error;
-    return buildDirectory(accounts.data, rows);
+    return buildDirectory(accounts, events);
 }
 
 /**
- * Everything the API can answer with, read from the database at most once per
+ * Everything the API can answer with, read from the database about once per
  * FRESH_MS in each Cloudflare data centre. Every request is then filtered from
  * that copy, so a busy site, or odd query strings, can't load the database.
+ *
+ * When the copy gets old, one request renews it and the others are answered
+ * from it meanwhile. After a failed read nobody asks again for RETRY_SECONDS.
  */
 async function getDirectory(locals: APIContext['locals']): Promise<Directory> {
     const { caches, ctx } = locals.runtime ?? {};
@@ -152,26 +169,38 @@ async function getDirectory(locals: APIContext['locals']): Promise<Directory> {
     const cache = caches.default as unknown as Cache;
     // The build is in the key, so a new version never reads an older one's shape.
     const key = `${SITE}/api/v1/directory?build=${encodeURIComponent(__DATE__)}`;
+    const pauseKey = `${key}&pause`;
     // A cache that fails must never take the API down with it.
-    const copy: Directory | undefined = await cache
-        .match(key)
-        .then((response) => response?.json<Directory>())
-        .catch(() => undefined);
+    const find = (name: string) => cache.match(name).catch(() => undefined);
+    const keep = (name: string, body: string, seconds: number) =>
+        cache
+            .put(
+                name,
+                new Response(body, {
+                    headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${seconds}` },
+                }),
+            )
+            .catch((err: unknown) => console.error('API cache:', err));
+
+    const copy: Directory | undefined = await (await find(key))?.json<Directory>().catch(() => undefined);
     if (copy && Date.now() - Date.parse(copy.generated_at) < FRESH_MS) return copy;
 
-    let directory: Directory;
+    if (await find(pauseKey)) {
+        if (copy) return copy;
+        throw new Error('The last read failed less than a minute ago.');
+    }
+    // Without a copy the others have nothing to be answered from, so they read too.
+    if (copy) await keep(pauseKey, '{}', RETRY_SECONDS);
     try {
-        directory = await readDirectory();
+        const directory = await readDirectory();
+        ctx.waitUntil(keep(key, JSON.stringify(directory), KEEP_SECONDS));
+        return directory;
     } catch (err) {
+        await keep(pauseKey, '{}', RETRY_SECONDS);
         if (!copy) throw err;
         console.error('Public API: sent an older copy,', err);
         return copy;
     }
-    const stored = new Response(JSON.stringify(directory), {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${KEEP_SECONDS}` },
-    });
-    ctx.waitUntil(cache.put(key, stored).catch((err: unknown) => console.error('API cache:', err)));
-    return directory;
 }
 
 /** Over once it ends, or four hours after it starts when nobody gave an end. */

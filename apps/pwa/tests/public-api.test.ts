@@ -1,8 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMUNITIES, TOPICS } from '../src/data/communities';
 import * as schema from '../src/lib/public-api-schema';
 
-const db = vi.hoisted(() => ({ events: [] as any[], accounts: [] as any[], error: null as unknown, reads: 0 }));
+const db = vi.hoisted(() => ({
+    events: [] as any[],
+    accounts: [] as any[],
+    error: null as unknown,
+    reads: 0,
+    wait: null as Promise<void> | null,
+}));
 vi.mock('../src/lib/supabase', () => ({
     supabase: {
         from(table: 'events' | 'accounts') {
@@ -10,14 +16,17 @@ vi.mock('../src/lib/supabase', () => ({
             const builder: any = {
                 then(resolve: (value: unknown) => void) {
                     db.reads++;
-                    resolve({ data: db.error ? null : db[table].slice(range[0], range[1] + 1), error: db.error });
+                    const answer = () =>
+                        resolve({ data: db.error ? null : db[table].slice(range[0], range[1] + 1), error: db.error });
+                    if (db.wait) void db.wait.then(answer);
+                    else answer();
                 },
                 range(from: number, to: number) {
                     range = [from, to];
                     return builder;
                 },
             };
-            for (const method of ['select', 'in', 'order', 'limit']) builder[method] = () => builder;
+            for (const method of ['select', 'in', 'order', 'abortSignal']) builder[method] = () => builder;
             return builder;
         },
     },
@@ -74,6 +83,7 @@ beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-26T09:00:00Z'), toFake: ['Date'] });
     db.error = null;
     db.reads = 0;
+    db.wait = null;
     db.accounts = [pizzapy, pizzapyNew, campus, venue];
     db.events = [
         event(1, 'Old', '2020-01-01T05:00:00+00:00', [pizzapy]),
@@ -131,6 +141,11 @@ describe('events', () => {
     it('reads past the 1,000 rows the database sends at a time', async () => {
         db.events = Array.from({ length: 1001 }, (_, i) => event(i, `E${i}`, '2020-01-01T05:00:00+00:00'));
         expect((await get(events)).body.total).toBe(1001);
+
+        // PizzaPy's accounts come last, on the second page.
+        db.accounts = Array.from({ length: 1000 }, (_, i) => account(`a${i}`, `A${i}`)).concat(pizzapy);
+        db.events = [event(1, 'Old', '2020-01-01T05:00:00+00:00', [pizzapy])];
+        expect(await names('?community=pizzapy')).toEqual(['Old']);
     });
 
     it.each([
@@ -157,40 +172,91 @@ describe('events', () => {
         expect(JSON.stringify(body)).not.toContain('secret');
     });
 
-    it('reads the database once, then answers from the cache, even when the database goes down later', async () => {
-        vi.stubGlobal('__DATE__', 'build');
-        vi.stubEnv('DEV', false);
-        const kept = new Map<string, Response>();
-        const work: Promise<unknown>[] = [];
-        const locals = {
-            runtime: {
-                caches: {
-                    default: {
-                        match: async (key: string) => kept.get(key)?.clone(),
-                        put: async (key: string, response: Response) => void kept.set(key, response),
-                    },
-                },
-                ctx: { waitUntil: (promise: Promise<unknown>) => work.push(promise) },
-            },
+    describe('with a cache', () => {
+        const MINUTE = 60_000;
+        const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+        let work: Promise<unknown>[];
+        let locals: object;
+        const ask = async () => {
+            const answer = await get(events, '', {}, locals);
+            await Promise.all(work);
+            return answer;
         };
-        const first = await get(events, '', {}, locals);
-        await Promise.all(work);
-        const reads = db.reads;
-        const second = await get(events, '?anything=else', {}, locals);
-        expect(db.reads).toBe(reads);
-        expect(second.body).toEqual(first.body);
 
-        vi.setSystemTime(Date.now() + 16 * 60_000);
-        await get(events, '', {}, locals);
-        await Promise.all(work);
-        expect(db.reads).toBeGreaterThan(reads);
+        beforeEach(() => {
+            vi.stubGlobal('__DATE__', 'build');
+            vi.stubEnv('DEV', false);
+            work = [];
+            const kept = new Map<string, { response: Response; until: number }>();
+            locals = {
+                runtime: {
+                    caches: {
+                        default: {
+                            match: async (key: string) => {
+                                const entry = kept.get(key);
+                                return entry && entry.until > Date.now() ? entry.response.clone() : undefined;
+                            },
+                            put: async (key: string, response: Response) => {
+                                const seconds = Number(
+                                    response.headers.get('Cache-Control')!.match(/max-age=(\d+)/)![1],
+                                );
+                                kept.set(key, { response, until: Date.now() + seconds * 1000 });
+                            },
+                        },
+                    },
+                    ctx: { waitUntil: (promise: Promise<unknown>) => work.push(promise) },
+                },
+            };
+        });
+        afterEach(() => {
+            vi.unstubAllGlobals();
+            vi.unstubAllEnvs();
+        });
 
-        vi.setSystemTime(Date.now() + 3 * 3_600_000);
-        db.error = { message: 'down' };
-        expect((await get(events, '', {}, locals)).body.total).toBe(4);
+        it('reads the database once, then again when the copy is 15 minutes old', async () => {
+            const first = await ask();
+            expect(db.reads).toBe(2);
+            later(14 * MINUTE);
+            expect((await ask()).body.generated_at).toBe(first.body.generated_at);
+            expect(db.reads).toBe(2);
+            later(2 * MINUTE);
+            expect((await ask()).body.generated_at).not.toBe(first.body.generated_at);
+            expect(db.reads).toBe(4);
+        });
 
-        vi.unstubAllGlobals();
-        vi.unstubAllEnvs();
+        it('answers the others from the old copy while one request renews it', async () => {
+            const { generated_at } = (await ask()).body;
+            later(16 * MINUTE);
+            let finish = () => {};
+            db.wait = new Promise<void>((resolve) => (finish = resolve));
+            const renewing = ask();
+            await vi.waitFor(() => expect(db.reads).toBe(4));
+            const others = await Promise.all([ask(), ask(), ask()]);
+            expect(others.map(({ body }) => body.generated_at)).toEqual([generated_at, generated_at, generated_at]);
+            expect(db.reads).toBe(4);
+            finish();
+            expect((await renewing).body.generated_at).not.toBe(generated_at);
+        });
+
+        it('sends the old copy while the database is down, and tries it once a minute', async () => {
+            await ask();
+            later(3 * 60 * MINUTE);
+            db.error = { message: 'down' };
+            for (let i = 0; i < 5; i++) expect((await ask()).body.total).toBe(4);
+            expect(db.reads).toBe(4);
+            later(MINUTE);
+            db.error = null;
+            expect((await ask()).body.generated_at).toBe('2026-12-26T20:01:00+08:00');
+        });
+
+        it('tries once a minute too when there is no copy to send', async () => {
+            db.error = { message: 'down' };
+            for (let i = 0; i < 5; i++) expect((await ask()).status).toBe(503);
+            expect(db.reads).toBe(2);
+            later(MINUTE);
+            db.error = null;
+            expect((await ask()).status).toBe(200);
+        });
     });
 });
 
@@ -280,5 +346,7 @@ describe('what the API promises', () => {
         expect(Object.keys(file.paths)).toEqual(['/events', '/events/{id}', '/communities', '/communities/{id}']);
         const answer = file.paths['/events'].get.responses[200].content['application/json'].schema;
         expect(answer.properties.events.items.required).toContain('start_time');
+        // A site that checks answers against this file must not break when a field is added.
+        expect(JSON.stringify(file)).not.toContain('"additionalProperties":false');
     });
 });
