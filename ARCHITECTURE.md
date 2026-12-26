@@ -235,6 +235,18 @@ supabase/functions/
 
 ### `services/meetup` — empty stub.
 
+### The weekly email (`services/email`, issue #91)
+
+People pick topics on the site, confirm by email, and get one email on Monday at 9:00 AM Manila time when there is something new. The rules are in SQL (`20261224040000_event_alerts.sql`, tested by `tests/event_alerts_test.sql`); the Edge Functions only send, and the site only passes requests on.
+
+- **The switch.** `event_alert_settings.mode` is `off` (no form, nothing sent), `test` (only `test_recipients`, any day, form at `/alerts` only) or `live`. It ships `off`.
+- **What goes in.** Published events still ahead, with a public source link and a topic a person set in the admin at `/weekly-email` (`event_tags.source = 'manual'`), not sent to that subscriber before, eight at most. An event with no topic never goes in.
+- **Sending.** pg_cron calls `event-alerts` every 5 minutes on Monday, 01:00 to 12:55 UTC. It claims digests, sends each through Resend, and reports what happened. The unique `(subscription_id, week_start)` row, row locks and Resend's idempotency key (the digest's id) keep a repeated or crashed run from sending twice. A retry after an unclear answer must have the same content, so its events are frozen. A confirmation is sent by a trigger as soon as someone signs up, with a 5-minute retry.
+- **Webhook.** `event-alerts-webhook` checks Resend's signature. A hard bounce or a complaint stops the address for good; a delivery settles an unclear send.
+- **Links.** Tokens are an HMAC of their row's id; only a hash is stored. They sit after the `#` in the address, and those pages load no analytics. Opening a link changes nothing, because mail scanners open links. `event-alerts-unsubscribe` is the one-click address for mail apps; it is not on the site because Astro refuses form posts from other origins.
+- **The old mailer.** `shared/mailer.ts` belongs to the dormant RSVP emails and is not used here: without credentials it reports success, and it doesn't read the server's answers.
+- **Testing.** `pnpm --filter @service/email test`. For a dry run, POST `{"action":"dry_run"}` to `event-alerts` with the `x-event-alerts-key` header, or open the admin page: it says how many emails would go out now.
+
 ### Health checks and `/status`
 
 A source counts as working only when Cebby really reads a page from it. Three kinds of rows in `service_health_events` feed one status function, and the public page at `www.getcebby.com/status` (read by a grok-bot routine) shows the result. Spec: `docs/superpowers/specs/2026-11-03-scraper-health-status-design.md`, revised by `2026-11-04-status-diagnostics-design.md`.

@@ -1,5 +1,6 @@
 ---
 import { Image } from 'astro:assets';
+import AlertSignup from '../components/AlertSignup.astro';
 import Layout from '../layouts/Layout.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
 import EventRow from '../components/EventRow.astro';
@@ -9,6 +10,7 @@ import SkyScene from '../components/SkyScene.astro';
 import { supabase } from '../lib/supabase';
 import type { EventFromDB } from '../types/database';
 import { resolveVenue } from '../data/venues';
+import { signupState } from '../lib/alerts';
 import { getCanonicalSource, getOrganizers } from '../lib/event-attribution';
 import { getEventTrustSignal, getSourceDomain, getTrustPillClass } from '../lib/event-trust';
 import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
@@ -28,12 +30,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, must-revalidate,
 
 // Partner communities first, most recently active first, so the strip
 // reflects who's running events now rather than the alphabet.
-const [{ partners, error: partnersError }, feed] = await Promise.all([
+const [{ partners, error: partnersError }, feed, alerts] = await Promise.all([
     getPartnerCards(supabase, { limit: 12, order: 'featured' }),
     getEventsFeed().catch((err): EventsFeed | null => {
         console.error('Error fetching events for the homepage:', err);
         return null;
     }),
+    signupState(),
 ]);
 // Don't let a failed load sit in the edge cache as a quiet week.
 if (!feed || partnersError) Astro.response.headers.set('Cache-Control', 'no-store');
@@ -473,6 +476,15 @@ const faqPageJsonLd = {
                                 </div>
                             ))}
                         </div>
+                    </section>
+                )
+            }
+
+            {
+                alerts.mode === 'live' && (
+                    <section class="sea-row sea-signup" id="weekly-email">
+                        <h2>Events worth your time, delivered weekly</h2>
+                        <AlertSignup topics={alerts.topics} />
                     </section>
                 )
             }
@@ -1058,6 +1070,10 @@ const faqPageJsonLd = {
             grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
             gap: 4rem;
         }
+    }
+    .sea-signup {
+        --focus: #ffd36e;
+        scroll-margin-top: 2rem;
     }
     .questions details {
         border-top: 1px solid rgb(255 255 255 / 0.24);
