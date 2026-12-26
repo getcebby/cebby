@@ -10,6 +10,7 @@ import {
 import { findingMetadata, type FindingRun } from '@service/core/supabase/shared/health-checks.ts';
 import { recordServiceHealthEvent } from '@service/core/supabase/shared/service-health.ts';
 import { listEventsForLumaPath } from '../_shared/lumautils.ts';
+import { skipReason } from '../_shared/cebu-filter.ts';
 import { LumaAccountDetails, LumaEvent } from '../_shared/types.ts';
 
 async function buildIngestForCalendarEvent(
@@ -88,7 +89,7 @@ async function processCalendar(account: Account, run: FindingRun) {
     const a = account as Account & { discovery_path?: string | null };
     const path = a.discovery_path;
 
-    // Optional label kept on account_details for log context only.
+    // account_details holds the log label and this account's import settings.
     const details = (account.account_details as LumaAccountDetails | null) ?? {};
 
     // Routing is mirrored by public.finding_targets() (migration 20261104020000); change both.
@@ -113,6 +114,11 @@ async function processCalendar(account: Account, run: FindingRun) {
 
     const ingests: IngestEvent[] = [];
     for (const event of events) {
+        const skipped = skipReason(event, details);
+        if (skipped) {
+            console.log(`[luma-cron] skipping ${event.url} — ${skipped}`);
+            continue;
+        }
         const ingest = await buildIngestForCalendarEvent(event);
         if (ingest) ingests.push(ingest);
     }
