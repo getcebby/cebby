@@ -33,7 +33,7 @@ export async function handleRun(req: Request, deps: HandlerDeps): Promise<Respon
     const body = await req.json().catch(() => null);
     const action = body?.action;
     if (action === 'dry_run') return json({ sent: 0, dry_run: await deps.rpc('event_alert_metrics') });
-    if (action !== 'confirmations' && action !== 'digests') return json({ error: 'Unknown action' }, 400);
+    if (action !== 'confirmations' && action !== 'digests' && action !== 'last_minute') return json({ error: 'Unknown action' }, 400);
 
     // Before anything is claimed: without a key, nothing may look sent.
     const apiKey = deps.env('RESEND_API_KEY');

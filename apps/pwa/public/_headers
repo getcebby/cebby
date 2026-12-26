@@ -13,6 +13,10 @@
 /og.png
   Cache-Control: public, max-age=604800
 
+# Pictures in emails - 1 week cache
+/email/*
+  Cache-Control: public, max-age=604800
+
 # Favicon - 1 week cache
 /favicon.svg
   Cache-Control: public, max-age=604800

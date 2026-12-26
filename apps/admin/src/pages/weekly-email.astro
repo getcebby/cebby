@@ -14,6 +14,8 @@ interface Metrics {
     unsubscribe_rate_30d: number | null;
     confirmations_failed: number;
     next_digest: { emails: number; nothing_new: number };
+    all_events: number;
+    last_minute: { subscribers: number; emails_now: number; per_day: number; untagged: boolean; sent_7d: number; failed_7d: number };
     topics: { name: string; subscribers: number }[];
     weeks: { week_start: string; sent: number; nothing_new: number; failed: number; unsettled: number; last_error: string | null }[];
 }
@@ -43,7 +45,10 @@ const problem = metricsResult.error ?? topicsResult.error ?? eventsResult.error;
 
 const topicIds = new Set(topics.map((topic) => topic.id));
 const set = (event: EventRow, tagId: number) => event.event_tags.some((t) => t.tag_id === tagId && t.source === 'manual');
-const untagged = events.filter((event) => !event.event_tags.some((t) => t.source === 'manual' && topicIds.has(t.tag_id))).length;
+const hasTopic = (event: EventRow) => event.event_tags.some((t) => t.source === 'manual' && topicIds.has(t.tag_id));
+const withoutTopic = events.filter((event) => !hasTopic(event));
+const untagged = withoutTopic.length;
+const urgent = withoutTopic.filter((event) => Date.parse(event.start_time) < Date.now() + 4 * 86_400_000).length;
 
 const MODES = {
     off: 'Off. The site shows no form, and nothing is sent.',
@@ -98,6 +103,7 @@ const flashMessage = Astro.url.searchParams.get('msg');
                 </div>
                 <div>
                     <h2 class="mb-2 font-semibold">By topic</h2>
+                    <p>All tech events: {metrics.all_events}</p>
                     {metrics.topics.map((topic) => (
                         <p>
                             {topic.name}: {topic.subscribers}
@@ -117,6 +123,14 @@ const flashMessage = Astro.url.searchParams.get('msg');
                             {week.last_error && ` (${week.last_error})`}
                         </p>
                     ))}
+                    <h2 class="mt-4 mb-2 font-semibold">Last-minute emails</h2>
+                    <p>
+                        {metrics.last_minute.subscribers} want them. If one went out now: {metrics.last_minute.emails_now} emails,
+                        {metrics.last_minute.per_day} a day at most
+                    </p>
+                    <p class={metrics.last_minute.failed_7d > 0 ? 'text-rose-800' : ''}>
+                        Last 7 days: {metrics.last_minute.sent_7d} sent, {metrics.last_minute.failed_7d} failed
+                    </p>
                 </div>
             </section>
         )
@@ -124,7 +138,8 @@ const flashMessage = Astro.url.searchParams.get('msg');
 
     <h2 class="text-lg font-bold">Topics of upcoming events</h2>
     <p class="mt-1 mb-4 text-sm text-gray-500">
-        An event goes in the email only when it has a topic here. {untagged} of {events.length} have none.
+        An event with no topic here reaches only people who picked all tech events. {untagged} of {events.length} have none.
+        {urgent > 0 && ` ${urgent} of those start within four days${metrics?.last_minute.untagged ? ', and go to everyone who wants last-minute emails' : ''}.`}
         {events.length === LIMIT && ` This lists the next ${LIMIT}.`}
     </p>
     {

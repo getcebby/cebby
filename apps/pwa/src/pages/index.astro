@@ -482,7 +482,7 @@ const faqPageJsonLd = {
 
             {
                 alerts.mode === 'live' && (
-                    <section class="sea-row sea-signup" id="weekly-email">
+                    <section class="sea-row sea-signup" id="weekly-email" data-alert-invite>
                         <h2>Events worth your time, delivered weekly</h2>
                         <AlertSignup topics={alerts.topics} />
                     </section>
@@ -1070,6 +1070,9 @@ const faqPageJsonLd = {
             grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
             gap: 4rem;
         }
+    }
+    .sea-signup[hidden] {
+        display: none;
     }
     .sea-signup {
         --focus: #ffd36e;

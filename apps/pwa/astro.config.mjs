@@ -157,13 +157,14 @@ export default defineConfig({
                 clientsClaim: false,
                 globPatterns: ['**/*.{js,css,html,ico,txt,png,svg,webp,jpg,jpeg,gif,woff,woff2}'],
                 // Every visitor downloads all of this on the first visit, so leave out what
-                // only app stores, link previews and iOS's home screen ask for.
+                // only app stores, link previews, emails and iOS's home screen ask for.
                 globIgnores: [
                     '**/_worker.js/**/*',
                     '**/brand/*.png',
                     'screenshots/**',
                     'splash/**',
                     'bg/**',
+                    'email/**',
                     'og.png',
                     'sw-pages.js',
                 ],
