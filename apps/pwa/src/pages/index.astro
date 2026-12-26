@@ -14,6 +14,7 @@ import { signupState } from '../lib/alerts';
 import { getCanonicalSource, getOrganizers } from '../lib/event-attribution';
 import { getEventTrustSignal, getSourceDomain, getTrustPillClass } from '../lib/event-trust';
 import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
+import { detailsVersion } from '../lib/details-version';
 import { journeyEvents } from '../lib/journey';
 import { monthMark } from '../lib/months';
 import { getPartnerCards } from '../lib/partners';
@@ -21,27 +22,26 @@ import { jsonForScript } from '../lib/safe-html';
 import { css, dayNumber, monthOf, nextDusk, sceneAt, waitLabel } from '../lib/sky';
 import { liveParts, whenParts } from '../lib/when';
 
-// Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
-// Homepage is identical across users; the sky corrects itself in the browser.
-Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
+// middleware.ts keeps the rendered HTML for 60s and serves it up to 5min more
+// while it makes a new one. The homepage is identical across users; the sky
+// corrects itself in the browser. Browsers must ask every time: Chrome obeys
+// stale-while-revalidate, and would hand the service worker an old page as new.
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, must-revalidate, s-maxage=60');
 
 // Partner communities first, most recently active first, so the strip
 // reflects who's running events now rather than the alphabet.
-const [{ partners }, alerts] = await Promise.all([
+const [{ partners, error: partnersError }, feed, alerts] = await Promise.all([
     getPartnerCards(supabase, { limit: 12, order: 'featured' }),
+    getEventsFeed().catch((err): EventsFeed | null => {
+        console.error('Error fetching events for the homepage:', err);
+        return null;
+    }),
     signupState(),
 ]);
-
-let feed: EventsFeed | null = null;
-try {
-    feed = await getEventsFeed();
-} catch (err) {
-    console.error('Error fetching events for the homepage:', err);
-    // Don't let a failed load sit in the edge cache as a quiet week.
-    // The status keeps it out of the service worker, which doesn't read the header.
-    Astro.response.status = 503;
-    Astro.response.headers.set('Cache-Control', 'no-store');
-}
+// Don't let a failed load sit in the edge cache as a quiet week.
+if (!feed || partnersError) Astro.response.headers.set('Cache-Control', 'no-store');
+// The status keeps it out of the service worker, which doesn't read the header.
+if (!feed) Astro.response.status = 503;
 
 const MAX_STOPS = 12;
 const now = Date.now();
@@ -198,7 +198,10 @@ const faqPageJsonLd = {
 };
 ---
 
-<Layout title="cebby — Cebu tech events you can verify">
+<Layout
+    title="cebby — Cebu tech events you can verify"
+    detailsVersion={detailsVersion([...ahead, ...recent])}
+>
     <Fragment slot="head">
         <SEO
             title="cebby — Cebu tech events you can verify"
@@ -551,7 +554,7 @@ const faqPageJsonLd = {
         display: flex;
         align-items: center;
         gap: 1rem;
-        padding: calc(env(safe-area-inset-top) + 1rem) clamp(1.25rem, 4vw, 3.5rem) 0;
+        padding: calc(var(--top) + 1rem) clamp(1.25rem, 4vw, 3.5rem) 0;
     }
     .journey-clock {
         margin-left: auto;
@@ -1017,7 +1020,7 @@ const faqPageJsonLd = {
     .sea {
         position: relative;
         z-index: 30;
-        padding-bottom: 8rem;
+        padding-bottom: calc(env(safe-area-inset-bottom) + 8rem);
         background: linear-gradient(to bottom, var(--sea), #0a0f33 85%);
         color: #fff;
     }

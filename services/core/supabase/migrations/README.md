@@ -171,7 +171,8 @@ The `20260430000000_ingest_cron.sql` migration installs two schedules:
 - `sync-luma-accounts` — every 6h on the hour (`0 */6 * * *`)
 - `sync-fb-accounts` — every 6h offset by 30 min (`30 */6 * * *`)
 
-Both call `public.fan_out_account_syncs(type, fn_url)` which iterates active
+Both call `private.fan_out_account_syncs(type, fn_url)` (in `public` until
+`20261224030000_cebby_reader.sql`) which iterates active
 accounts of the given type and POSTs each row to the per-account function via
 `net.http_post`. Async — pg_net handles delivery and retries.
 
@@ -188,7 +189,7 @@ SELECT * FROM public.recent_ingest_calls LIMIT 20;
 To trigger manually instead of waiting for the schedule:
 
 ```sql
-SELECT public.fan_out_account_syncs(
+SELECT private.fan_out_account_syncs(
     'luma',
     'https://enwcrupzidbcwimyttla.supabase.co/functions/v1/retrieve-and-sync-to-db-luma-events'
 );

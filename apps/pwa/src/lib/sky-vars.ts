@@ -23,7 +23,8 @@ export function sceneVarMap(scene: Scene): Record<string, string> {
         '--land-near': css(land[2]),
         '--water-0': css(water[0]),
         '--water-1': css(water[1]),
-        '--night': night.toFixed(3),
+        // Two decimals: finer steps can't be seen, and each one restyles the whole scene.
+        '--night': night.toFixed(2),
         '--stars': clamp01((-altitude - 5) / 9).toFixed(3),
         '--sun-x': sun.x.toFixed(2),
         '--sun-y': Math.min(130, sun.y).toFixed(2),
@@ -43,3 +44,23 @@ export const sceneVars = (scene: Scene) =>
     Object.entries(sceneVarMap(scene))
         .map(([k, v]) => `${k}:${v}`)
         .join(';');
+
+/**
+ * What moves in every frame, and the only elements that read it. The browser
+ * sets these there: on the scene itself they would restyle everything in it.
+ */
+export const MOVING: Record<string, string> = {
+    '--stars': '.sky-stars',
+    '--sun-x': '.sky-sun-glow, .sky-sun, .sky-glint-sun',
+    '--sun-y': '.sky-sun-glow, .sky-sun',
+    '--sun-glow-strength': '.sky-sun-glow',
+    '--sun-glint': '.sky-glint-sun',
+    '--moon-x': '.sky-moon, .sky-glint-moon',
+    '--moon-y': '.sky-moon',
+    '--moon-tilt': '.sky-moon',
+    '--moon-light': '.sky-moon',
+    '--moon-glint': '.sky-glint-moon',
+    // Set by the homepage's journey.
+    '--clear': '.sky-stars',
+    '--drift': '.sky-hills, .sky-city, .sky-bridge',
+};

@@ -1,6 +1,6 @@
 /**
  * The weekly email, on the server. Rules and limits live in the database functions
- * (services/core/supabase/migrations/20261224030000_event_alerts.sql); this passes requests on.
+ * (services/core/supabase/migrations/20261224040000_event_alerts.sql); this passes requests on.
  */
 import { createClient } from '@supabase/supabase-js';
 import { PUBLIC_SUPABASE_URL } from 'astro:env/client';
