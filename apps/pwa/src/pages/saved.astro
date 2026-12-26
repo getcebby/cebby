@@ -41,6 +41,7 @@ import EventRow from '../components/EventRow.astro';
 
 <script>
     import type { RowEvent } from '../lib/event-row';
+    import { idsToCheck, offLabel, refreshSaved } from '../lib/saved-events';
     import { splitRows } from '../lib/search-rows';
     import { eventRow, rowsAdded } from '../scripts/event-rows';
 
@@ -59,14 +60,18 @@ import EventRow from '../components/EventRow.astro';
         );
     }
 
-    function draw() {
-        let saved: RowEvent[] = [];
+    function readSaved(): RowEvent[] {
         try {
             const stored = JSON.parse(localStorage.getItem('savedEvents') || '[]');
-            if (Array.isArray(stored)) saved = stored;
+            if (Array.isArray(stored)) return stored;
         } catch {
             // Unreadable storage is the same as nothing saved.
         }
+        return [];
+    }
+
+    function draw() {
+        const saved = readSaved();
         const start = (row: RowEvent) => Date.parse(row.start_time ?? '') || 0;
         const { ahead, over } = splitRows(saved);
         fill(
@@ -77,9 +82,10 @@ import EventRow from '../components/EventRow.astro';
             'over',
             over.sort((a, b) => start(b) - start(a)),
         );
-        // One boat in the header for each event still ahead.
+        // One boat in the header for each event still ahead and still on.
+        const on = ahead.filter((row) => !offLabel(row)).length;
         document.querySelectorAll<HTMLElement>('[data-boat]').forEach((boat) => {
-            boat.toggleAttribute('data-moored', Number(boat.dataset.boat) < ahead.length);
+            boat.toggleAttribute('data-moored', Number(boat.dataset.boat) < on);
         });
         empty.hidden = ahead.length > 0;
         empty.querySelector('[data-title]')!.textContent =
@@ -87,14 +93,38 @@ import EventRow from '../components/EventRow.astro';
         rowsAdded();
     }
 
+    /** Asks Cebby for the latest details, and keeps them for the next visit and for offline. */
+    async function refresh() {
+        const asked = idsToCheck(readSaved());
+        if (asked.length === 0) return;
+        try {
+            const response = await fetch(`/api/saved-events?ids=${asked.join(',')}`);
+            if (!response.ok) return;
+            const { events } = (await response.json()) as { events?: RowEvent[] };
+            if (!Array.isArray(events)) return;
+            // Read again: something may have been saved or taken off meanwhile.
+            const saved = readSaved();
+            const next = refreshSaved(saved, asked, events);
+            if (next === saved) return;
+            localStorage.setItem('savedEvents', JSON.stringify(next));
+            draw();
+        } catch {
+            // Offline, or storage is full or blocked. The list stays as it is.
+        }
+    }
+
     // Draw at once, so rows and their transition names exist before the browser
     // captures the page on the way back from an event.
     draw();
+    refresh();
+    window.addEventListener('online', refresh);
     window.addEventListener('storage', (event) => {
         if (event.key === 'savedEvents' || event.key === null) draw();
     });
     window.addEventListener('pageshow', (event) => {
-        if (event.persisted) draw();
+        if (!event.persisted) return;
+        draw();
+        refresh();
     });
 </script>
 
