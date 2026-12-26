@@ -47,6 +47,7 @@ const ingestModule = await import('../../core/supabase/features/events/index.ts'
 const { findOrCreateAccount, ingestEvents, getEventsByIds, storeCoverImages, geocodeEventLocations } = ingestModule;
 const organizerModule = await import('../supabase/functions/_shared/organizers.ts');
 const { resolveFacebookOrganizerHosts } = organizerModule;
+const { GRAPH_API_VERSION } = await import('../supabase/functions/_shared/graph-version.ts');
 
 // FacebookEvent shape — mirrors services/facebook/supabase/functions/_shared/types.ts.
 interface FBLocation {
@@ -161,7 +162,7 @@ const GRAPH_FIELDS = [
 ].join(',');
 
 async function fetchEventsFromFB(pageId: string, token: string): Promise<FBEvent[]> {
-    const url = `https://graph.facebook.com/v21.0/${pageId}/events?fields=${GRAPH_FIELDS}&access_token=${token}&format=json&method=get`;
+    const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${pageId}/events?fields=${GRAPH_FIELDS}&access_token=${token}&format=json&method=get`;
     const res = await fetch(url);
     if (!res.ok) {
         const body = await res.text();
