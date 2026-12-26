@@ -10,6 +10,7 @@ import SEO from '../components/SEO.astro';
 import { resolveVenue } from '../data/venues';
 import type { EventFromDB } from '../types/database';
 import type { GroupedEvents } from '../utils/events';
+import { detailsVersion } from '../lib/details-version';
 import { getEventsFeed } from '../lib/events-feed';
 import { dayStart, weeksAhead } from '../lib/day-grid';
 import { isOnline } from '../lib/event-row';
@@ -19,7 +20,7 @@ import { dayNumber } from '../lib/sky';
 
 import { jsonForScript } from '../lib/safe-html';
 // Set cache headers for the page
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, max-age=300, stale-while-revalidate=60');
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, must-revalidate, s-maxage=60');
 Astro.response.headers.set('CDN-Cache-Control', 'max-age=300');
 
 // Fetch events directly from the server-only helper
@@ -142,7 +143,11 @@ const homeJsonLd = {
 const metaDescription = `Discover ${upcomingCount} upcoming and ${totalEvents} total Cebu tech events with source links and trust signals.`;
 ---
 
-<Layout title="Discover Cebu tech events you can verify - cebby" showFooter={true}>
+<Layout
+    title="Discover Cebu tech events you can verify - cebby"
+    showFooter={true}
+    detailsVersion={detailsVersion([...happeningEvents, ...allUpcomingEvents, ...recentEvents])}
+>
     <Fragment slot="head">
         <SEO
             title="Discover Cebu tech events you can verify - cebby"

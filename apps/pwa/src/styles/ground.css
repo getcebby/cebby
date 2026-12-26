@@ -3,6 +3,8 @@
  * No cards. Text sits on the page, and thin lines separate one thing from the next.
  */
 :root {
+    /* Where the page starts: below the phone's status bar, or the offline note. */
+    --top: env(safe-area-inset-top, 0px);
     --ground: #f6f8fd;
     --ink: #12183d;
     --ink-soft: #4d5678;
@@ -11,6 +13,25 @@
     /* A day with something on, in the calendars. */
     --day: #e7e2f8;
     --gutter: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+/* Above everything, sky included: what follows may be out of date. */
+.saved-note {
+    position: fixed;
+    z-index: 50;
+    inset: 0 0 auto;
+    margin: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 0.625rem) 0.75rem 0.625rem;
+    background: var(--ink);
+    color: #fff;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+    text-wrap: balance;
+}
+.saved-note[hidden] {
+    display: none;
 }
 
 .page {

@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register';
+import { watchForUpdates } from '../scripts/fresh-page';
 
 window.addEventListener('load', () => {
     const pwaToast = document.querySelector<HTMLDivElement>('#pwa-toast')!;
@@ -38,6 +39,12 @@ window.addEventListener('load', () => {
 
     pwaCloseBtn.addEventListener('click', () => hidePwaToast(true));
 
+    watchForUpdates((message) => {
+        pwaToastMessage.textContent = message;
+        pwaRefreshBtn.textContent = 'Refresh';
+        showPwaToast(false);
+    });
+
     window.addEventListener('online', () => {
         pwaToastMessage.innerHTML = "You're back online. Reload to get the latest events.";
         showPwaToast(false);
@@ -54,15 +61,8 @@ window.addEventListener('load', () => {
             pwaToastMessage.innerHTML = 'Cebby can now open without a connection.';
             showPwaToast(true);
         },
-        async onNeedRefresh() {
-            console.log('New service worker version, deleting "ssr-pages-cache" cache storage...');
-            try {
-                await caches.delete('ssr-pages-cache');
-                console.log('Deleted "ssr-pages-cache" cache storage');
-            } catch (error) {
-                console.error('Failed to delete "ssr-pages-cache" cache storage: ', error);
-            }
-
+        // The new service worker has already replaced the saved pages (public/sw-pages.js).
+        onNeedRefresh() {
             pwaToastMessage.innerHTML = 'A new version of Cebby is ready. Reload to use it.';
             showPwaToast(false);
         },
