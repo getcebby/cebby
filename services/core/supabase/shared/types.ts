@@ -111,7 +111,7 @@ export interface IngestEvent {
     /**
      * How organizer rows should be persisted. Use `replace` when the source
      * gives the complete "Presented by" list; use `merge` only for partial
-     * fallbacks that should not delete known co-presenters.
+     * fallbacks: it never removes or reorders the organizers already saved.
      */
     organizer_write_mode?: 'replace' | 'merge';
 }
