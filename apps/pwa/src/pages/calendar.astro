@@ -5,6 +5,7 @@ import AppHeader from '../components/AppHeader.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
 import EventRow from '../components/EventRow.astro';
 import SEO from '../components/SEO.astro';
+import { detailsVersion } from '../lib/details-version';
 import { supabase } from '../lib/supabase';
 import { dedupeEvents } from '../utils/events';
 import { dateKey, dayStart, monthDays, monthFrom, monthKey } from '../lib/day-grid';
@@ -52,11 +53,11 @@ if (error) {
     Astro.response.status = 503;
 }
 
-// Edge-cache the rendered HTML for 60s, serve stale up to 5min while revalidating.
+// Shared caches may keep it for 60s. Browsers ask every time (see index.astro).
 // Calendar-by-month is identical across users; per-user state is client-side only.
 Astro.response.headers.set(
     'Cache-Control',
-    error ? 'no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+    error ? 'no-store' : 'public, max-age=0, must-revalidate, s-maxage=60',
 );
 
 // Same-day copies only: a series keeps one entry per date.
@@ -84,7 +85,11 @@ const subscribeUrls = {
 };
 ---
 
-<Layout title="Cebu Tech Events Calendar - cebby" showFooter={true}>
+<Layout
+    title="Cebu Tech Events Calendar - cebby"
+    showFooter={true}
+    detailsVersion={detailsVersion(monthEvents ?? [])}
+>
     <Fragment slot="head">
         <SEO
             title="Cebu Tech Events Calendar - Subscribe & Never Miss an Event | cebby"

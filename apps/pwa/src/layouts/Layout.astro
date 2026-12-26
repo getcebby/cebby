@@ -11,15 +11,20 @@ const buildDate = __DATE__;
 export interface Props {
     title?: string;
     showFooter?: boolean;
+    /** detailsVersion of the events on the page, so a saved copy knows when they changed. */
+    detailsVersion?: string;
 }
 
-const { title = 'cebby', showFooter = false } = Astro.props;
+const { title = 'cebby', showFooter = false, detailsVersion } = Astro.props;
 ---
 
 <!doctype html>
 <html lang="en" class="h-full">
     <head>
         <meta charset="UTF-8" />
+        {/* When the server made this page. scripts/fresh-page.ts compares saved copies by it. */}
+        {!Astro.isPrerendered && <meta name="rendered-at" content={String(Date.now())} />}
+        {detailsVersion && <meta name="details-version" content={detailsVersion} />}
         <meta
             name="viewport"
             content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
@@ -284,6 +289,12 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                 padding-right: var(--sar);
             }
 
+            /* Read by html and body only, and set on both. Inherited, every step of the
+               sky's colour would restyle the whole page. */
+            @property --sky-top {
+                syntax: '*';
+                inherits: false;
+            }
             html {
                 font-family: var(--font-sans);
                 -webkit-font-smoothing: antialiased;
@@ -304,7 +315,7 @@ const { title = 'cebby', showFooter = false } = Astro.props;
                 overflow-y: auto;
                 /* Add safe padding for mobile devices. None at the bottom: it would show
                    as a strip of ground below the sea. The footer keeps clear by itself. */
-                padding-top: env(safe-area-inset-top);
+                padding-top: var(--top);
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
@@ -811,6 +822,8 @@ const { title = 'cebby', showFooter = false } = Astro.props;
         >
         </div>
 
+        {/* Filled in by scripts/fresh-page.ts when a saved page is open without a connection. */}
+        <p id="saved-note" class="saved-note" role="status" hidden></p>
         <slot name="header" />
         <slot />
         {showFooter && <Footer />}
