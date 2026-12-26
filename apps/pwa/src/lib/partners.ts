@@ -90,20 +90,23 @@ export async function getPartnerCards(
 ): Promise<
   { partners: PartnerCard[]; totalTrackedEvents: number; error: unknown }
 > {
-  const { data: accounts, error } = await supabase
-    .from("accounts")
-    .select(
-      "account_id,name,primary_photo,type,kind,discovery_path,created_at,is_verified,ingest_kind",
-    )
-    .order("name", { ascending: true });
+  const [{ data: accounts, error }, { data: organizerRows }] = await Promise.all(
+    [
+      supabase
+        .from("accounts")
+        .select(
+          "account_id,name,primary_photo,type,kind,discovery_path,created_at,is_verified,ingest_kind",
+        )
+        .order("name", { ascending: true }),
+      supabase
+        .from("event_organizers")
+        .select("account_id,event_id,events(start_time,status)"),
+    ],
+  );
 
   if (error) {
     return { partners: [], totalTrackedEvents: 0, error };
   }
-
-  const { data: organizerRows } = await supabase
-    .from("event_organizers")
-    .select("account_id,event_id,events(start_time,status)");
 
   // The FK exists in the database, but the generated types don't list the
   // event_organizers -> events relationship, so the embed types as an error.

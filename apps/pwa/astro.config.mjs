@@ -4,7 +4,7 @@ import { defineConfig, envField } from 'astro/config';
 import AstroPWA from '@vite-pwa/astro';
 import cloudflare from '@astrojs/cloudflare';
 import tailwind from '@astrojs/tailwind';
-import { isCachedSsrPage } from './src/pwa/ssr-page-cache.mjs';
+import { isCachedSsrPage, pageKeyPlugin } from './src/pwa/ssr-page-cache.mjs';
 
 // https://astro.build/config
 export default defineConfig({
@@ -156,7 +156,19 @@ export default defineConfig({
                 skipWaiting: false,
                 clientsClaim: false,
                 globPatterns: ['**/*.{js,css,html,ico,txt,png,svg,webp,jpg,jpeg,gif,woff,woff2}'],
-                globIgnores: ['**/_worker.js/**/*', '**/brand/*.png', '**/email/*'],
+                // Every visitor downloads all of this on the first visit, so leave out what
+                // only app stores, link previews, emails and iOS's home screen ask for.
+                globIgnores: [
+                    '**/_worker.js/**/*',
+                    '**/brand/*.png',
+                    'screenshots/**',
+                    'splash/**',
+                    'bg/**',
+                    'email/**',
+                    'og.png',
+                    'sw-pages.js',
+                ],
+                importScripts: ['/sw-pages.js'],
                 navigateFallback: null,
                 runtimeCaching: [
                     // @note: In the future where we might benefit from always presenting up-to-date data, we'll use this
@@ -182,14 +194,24 @@ export default defineConfig({
                         handler: 'StaleWhileRevalidate',
                         options: {
                             cacheName: 'ssr-pages-cache',
+                            plugins: [pageKeyPlugin],
                             cacheableResponse: {
                                 statuses: [0, 200],
                             },
+                            // An old copy still opens at once; scripts/fresh-page.ts then
+                            // swaps in the new one.
                             expiration: {
                                 maxEntries: 100,
-                                maxAgeSeconds: 60 * 60 * 4, // 4 hours
+                                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
                             },
+                            precacheFallback: { fallbackURL: 'offline.html' },
                         },
+                    },
+                    {
+                        // Every other page comes from the server, or says you're offline.
+                        urlPattern: ({ request, sameOrigin }) => sameOrigin && request.mode === 'navigate',
+                        handler: 'NetworkOnly',
+                        options: { precacheFallback: { fallbackURL: 'offline.html' } },
                     },
                     {
                         urlPattern: ({ request }) => request.destination === 'image',

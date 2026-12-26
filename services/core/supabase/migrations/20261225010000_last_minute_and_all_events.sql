@@ -200,7 +200,7 @@ END $$;
 -- ----------------------------------------------------------------------------
 
 /*
- * The rules in 20261224030000_event_alerts.sql, plus:
+ * The rules in 20261224040000_event_alerts.sql, plus:
  *   * p_before: only events that start before then.
  *   * p_untagged: also events no person has given a topic.
  *   * p_all: every event, whatever its topics.
