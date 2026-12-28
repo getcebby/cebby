@@ -168,6 +168,7 @@ supabase/functions/
 ├── _shared/
 │   ├── events.ts                     # EventData → ingest shape
 │   ├── graph-events.ts               # Partner pages: Graph API listing (throws on any failed page)
+│   ├── graph-version.ts              # The Graph API version partner pages use, and when it expires
 │   ├── link-probe.ts                 # Check-only read of one event page (hourly link check)
 │   ├── organizers.ts                 # Host eligibility (isLikelyPage) + cohosts
 │   └── fb-event-scraper/             # Vendored public-page scraper (see below)
