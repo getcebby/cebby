@@ -10,9 +10,11 @@ const [{ data: communities, error }, { data: accounts, error: accountsError }] =
     supabase.from('accounts').select('account_id, name, type, community_id').not('community_id', 'is', null),
 ]);
 const loadError = error ?? accountsError;
+// Saving a form removes the accounts it doesn't list, so never show one with accounts missing.
+const editable = loadError ? [] : (communities ?? []);
 if (loadError) console.error('[admin/communities]', loadError.message);
 
-const topics = [...new Set((communities ?? []).flatMap((community) => community.topics as string[]))].sort();
+const topics = [...new Set(editable.flatMap((community) => community.topics as string[]))].sort();
 const flashType = Astro.url.searchParams.get('flash');
 const flashMessage = Astro.url.searchParams.get('msg');
 ---
@@ -51,7 +53,7 @@ const flashMessage = Astro.url.searchParams.get('msg');
     </details>
 
     {
-        (communities ?? []).map((community) => {
+        editable.map((community) => {
             const own = (accounts ?? []).filter((account) => account.community_id === community.id);
             return (
                 <details class="card mb-2" id={community.id}>
