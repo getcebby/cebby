@@ -1,0 +1,75 @@
+---
+import CommunityForm from '../components/CommunityForm.astro';
+import AdminLayout from '../layouts/AdminLayout.astro';
+import { supabase } from '../lib/supabase';
+
+export const prerender = false;
+
+const [{ data: communities, error }, { data: accounts, error: accountsError }] = await Promise.all([
+    supabase.from('communities').select('*').order('name'),
+    supabase.from('accounts').select('account_id, name, type, community_id').not('community_id', 'is', null),
+]);
+const loadError = error ?? accountsError;
+if (loadError) console.error('[admin/communities]', loadError.message);
+
+const topics = [...new Set((communities ?? []).flatMap((community) => community.topics as string[]))].sort();
+const flashType = Astro.url.searchParams.get('flash');
+const flashMessage = Astro.url.searchParams.get('msg');
+---
+
+<AdminLayout title="Communities">
+    <h1 class="text-2xl font-bold mb-1">Communities</h1>
+    <p class="text-sm text-gray-500 mb-6 max-w-2xl">
+        What other sites get from the public API at <code>/api/v1/communities</code>. This doesn't change the badges on
+        events. Those follow <a href="/orgs" class="underline">Organizations</a>.
+    </p>
+
+    {
+        flashMessage && (
+            <div
+                class={`mb-4 rounded p-3 text-sm border ${
+                    flashType === 'error'
+                        ? 'bg-rose-50 border-rose-200 text-rose-800'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                }`}
+            >
+                {flashMessage}
+            </div>
+        )
+    }
+    {
+        loadError && (
+            <div class="mb-4 rounded p-3 text-sm border bg-rose-50 border-rose-200 text-rose-800">
+                The communities didn't load: {loadError.message}
+            </div>
+        )
+    }
+
+    <details class="card mb-6">
+        <summary class="font-semibold cursor-pointer">Add a community</summary>
+        <CommunityForm topics={topics} />
+    </details>
+
+    {
+        (communities ?? []).map((community) => {
+            const own = (accounts ?? []).filter((account) => account.community_id === community.id);
+            return (
+                <details class="card mb-2" id={community.id}>
+                    <summary class="cursor-pointer">
+                        <span class="font-medium">{community.name}</span>
+                        <span class="text-xs text-gray-500 ml-2">
+                            {community.topics.join(', ') || 'no topics'} · {own.length} {own.length === 1 ? 'account' : 'accounts'}
+                        </span>
+                    </summary>
+                    <CommunityForm community={community} accounts={own} topics={topics} />
+                </details>
+            );
+        })
+    }
+</AdminLayout>
+
+<script>
+    // After saving, the address ends in the community's id.
+    const saved = document.getElementById(location.hash.slice(1));
+    if (saved instanceof HTMLDetailsElement) saved.open = true;
+</script>

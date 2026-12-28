@@ -27,7 +27,7 @@ SELECT is(
     (SELECT array_agg(relname::text ORDER BY relname::text COLLATE "C") FROM pg_class
       WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v', 'm', 'f')
         AND has_any_column_privilege('cebby_reader', oid, 'SELECT')),
-    ARRAY['accounts', 'cron_job_runs', 'cron_jobs', 'event_audit_logs', 'event_organizers',
+    ARRAY['accounts', 'communities', 'cron_job_runs', 'cron_jobs', 'event_audit_logs', 'event_organizers',
           'event_reliability_metrics', 'event_slugs', 'event_source_links', 'event_tags', 'events',
           'organizations', 'recent_ingest_calls', 'recent_typesense_calls',
           'service_health_bucket_summary', 'service_health_events', 'tags', 'venues'],

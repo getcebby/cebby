@@ -5,7 +5,6 @@ import Layout from '../layouts/Layout.astro';
 import AppHeader from '../components/AppHeader.astro';
 import Reading from '../components/Reading.astro';
 import SEO from '../components/SEO.astro';
-import { TOPICS } from '../data/communities';
 
 const title = 'Cebby API - cebby';
 const metaDescription = 'Use Cebu tech events and communities from Cebby on your own site. Free, no key needed.';
@@ -139,8 +138,8 @@ const communityExample = `{
             </p>
             <pre tabindex="0"><code>{communityExample}</code></pre>
             <p>
-                Topics are {TOPICS.slice(0, -1).join(', ')} and {TOPICS.at(-1)}. To get a community's events, use its
-                id:
+                Topics are words such as Web, Cloud, Design or Security, and new ones can appear. To get a community's
+                events, use its id:
             </p>
             <pre tabindex="0"><code>GET /api/v1/events?community=owasp-cebu</code></pre>
             <p>For one community, add its id to the address:</p>

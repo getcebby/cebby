@@ -6,7 +6,6 @@
  * organizers, and `url` and `sources` lead to them.
  */
 import type { APIContext } from 'astro';
-import { COMMUNITIES } from '../data/communities';
 import type { EventFromDB } from '../types/database';
 import { toManilaIso } from '../utils/date';
 import { dedupeEvents } from '../utils/events';
@@ -41,7 +40,12 @@ export interface AccountRow {
     account_id: string;
     name: string;
     organization_id: number | null;
+    community_id: string | null;
     primary_photo: string | null;
+}
+
+export interface CommunityRow extends Pick<ApiCommunity, 'id' | 'name' | 'description' | 'topics' | 'link'> {
+    account_prefixes: string[];
 }
 
 export type EventRow = Pick<EventFromDB, 'name' | 'start_time' | 'end_time' | 'slug' | 'status' | 'source_links'> & {
@@ -59,18 +63,30 @@ export type EventRow = Pick<EventFromDB, 'name' | 'start_time' | 'end_time' | 's
 const isLastingLogo = (url: string | null): url is string =>
     !!url && !/\.fbcdn\.net\//.test(url) && !url.includes('/avatars-default/');
 
-export function buildDirectory(accounts: AccountRow[], rows: EventRow[], now = new Date()): Directory {
+export function buildDirectory(
+    listed: CommunityRow[],
+    accounts: AccountRow[],
+    rows: EventRow[],
+    now = new Date(),
+): Directory {
+    // Set by hand first, then by prefix. An account in neither follows the others in its organization.
     const communityOf = new Map<string, string>();
-    const communities = COMMUNITIES.map(({ accounts: listed, accountPrefixes = [], ...community }) => {
-        const own = accounts.filter(
-            ({ account_id }) =>
-                listed.includes(account_id) || accountPrefixes.some((prefix) => account_id.startsWith(prefix)),
-        );
-        const organizations = new Set(own.map((account) => account.organization_id).filter((id) => id != null));
-        const members = accounts.filter(
-            (account) => own.includes(account) || organizations.has(account.organization_id!),
-        );
-        for (const { account_id } of members) communityOf.set(account_id, community.id);
+    const communityOfOrganization = new Map<number, string>();
+    for (const { account_id, community_id, organization_id } of accounts) {
+        const id =
+            community_id ??
+            listed.find(({ account_prefixes }) => account_prefixes.some((prefix) => account_id.startsWith(prefix)))?.id;
+        if (!id) continue;
+        communityOf.set(account_id, id);
+        if (organization_id != null) communityOfOrganization.set(organization_id, id);
+    }
+    for (const { account_id, organization_id } of accounts) {
+        const id = organization_id != null && communityOfOrganization.get(organization_id);
+        if (id && !communityOf.has(account_id)) communityOf.set(account_id, id);
+    }
+
+    const communities = listed.map(({ account_prefixes: _, ...community }) => {
+        const members = accounts.filter(({ account_id }) => communityOf.get(account_id) === community.id);
         return {
             ...community,
             logo: members.map((account) => account.primary_photo).find(isLastingLogo) ?? null,
@@ -129,11 +145,20 @@ async function readAll<Row>(
 
 async function readDirectory(): Promise<Directory> {
     const signal = AbortSignal.timeout(DB_TIMEOUT_MS);
-    const [accounts, events] = await Promise.all([
+    const [communities, accounts, events] = await Promise.all([
+        readAll<CommunityRow>((from, to) =>
+            supabase
+                .from('communities')
+                .select('id,name,description,topics,link,account_prefixes')
+                .order('name')
+                .order('id')
+                .range(from, to)
+                .abortSignal(signal),
+        ),
         readAll<AccountRow>((from, to) =>
             supabase
                 .from('accounts')
-                .select('account_id,name,organization_id,primary_photo')
+                .select('account_id,name,organization_id,community_id,primary_photo')
                 .order('account_id')
                 .range(from, to)
                 .abortSignal(signal),
@@ -151,7 +176,7 @@ async function readDirectory(): Promise<Directory> {
                 .abortSignal(signal),
         ),
     ]);
-    return buildDirectory(accounts, events);
+    return buildDirectory(communities, accounts, events);
 }
 
 /**

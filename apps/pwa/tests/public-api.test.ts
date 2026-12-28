@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COMMUNITIES, TOPICS } from '../src/data/communities';
 import * as schema from '../src/lib/public-api-schema';
 
 const db = vi.hoisted(() => ({
+    communities: [] as any[],
     events: [] as any[],
     accounts: [] as any[],
     error: null as unknown,
@@ -11,7 +11,7 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock('../src/lib/supabase', () => ({
     supabase: {
-        from(table: 'events' | 'accounts') {
+        from(table: 'communities' | 'events' | 'accounts') {
             let range = [0, 999];
             const builder: any = {
                 then(resolve: (value: unknown) => void) {
@@ -53,6 +53,7 @@ const account = (account_id: string, name: string, extra = {}) => ({
     account_id,
     name,
     organization_id: null,
+    community_id: null,
     primary_photo: null,
     ...extra,
 });
@@ -74,7 +75,7 @@ const event = (id: number, name: string, start_time: string, hosts: any[] = [], 
     ...extra,
 });
 
-const pizzapy = account('107049890702460', 'PizzaPy', { organization_id: 8 });
+const pizzapy = account('107049890702460', 'PizzaPy', { organization_id: 8, community_id: 'pizzapy' });
 const pizzapyNew = account('brand-new', 'PizzaPy again', { organization_id: 8 });
 const campus = account('aws-sbg-at-a-new-campus', 'AWS SBG at a New Campus');
 const venue = account('999', 'Some Venue');
@@ -84,6 +85,11 @@ beforeEach(() => {
     db.error = null;
     db.reads = 0;
     db.wait = null;
+    const community = { description: null, topics: ['Web'], link: 'https://pizzapy.ph/', account_prefixes: [] };
+    db.communities = [
+        { ...community, id: 'aws-students', name: 'AWS student groups', link: null, account_prefixes: ['aws-sbg-at-'] },
+        { ...community, id: 'pizzapy', name: 'PizzaPy' },
+    ];
     db.accounts = [pizzapy, pizzapyNew, campus, venue];
     db.events = [
         event(1, 'Old', '2020-01-01T05:00:00+00:00', [pizzapy]),
@@ -215,13 +221,13 @@ describe('events', () => {
 
         it('reads the database once, then again when the copy is 15 minutes old', async () => {
             const first = await ask();
-            expect(db.reads).toBe(2);
+            expect(db.reads).toBe(3);
             later(14 * MINUTE);
             expect((await ask()).body.generated_at).toBe(first.body.generated_at);
-            expect(db.reads).toBe(2);
+            expect(db.reads).toBe(3);
             later(2 * MINUTE);
             expect((await ask()).body.generated_at).not.toBe(first.body.generated_at);
-            expect(db.reads).toBe(4);
+            expect(db.reads).toBe(6);
         });
 
         it('answers the others from the old copy while one request renews it', async () => {
@@ -230,10 +236,10 @@ describe('events', () => {
             let finish = () => {};
             db.wait = new Promise<void>((resolve) => (finish = resolve));
             const renewing = ask();
-            await vi.waitFor(() => expect(db.reads).toBe(4));
+            await vi.waitFor(() => expect(db.reads).toBe(6));
             const others = await Promise.all([ask(), ask(), ask()]);
             expect(others.map(({ body }) => body.generated_at)).toEqual([generated_at, generated_at, generated_at]);
-            expect(db.reads).toBe(4);
+            expect(db.reads).toBe(6);
             finish();
             expect((await renewing).body.generated_at).not.toBe(generated_at);
         });
@@ -243,7 +249,7 @@ describe('events', () => {
             later(3 * 60 * MINUTE);
             db.error = { message: 'down' };
             for (let i = 0; i < 5; i++) expect((await ask()).body.total).toBe(4);
-            expect(db.reads).toBe(4);
+            expect(db.reads).toBe(6);
             later(MINUTE);
             db.error = null;
             expect((await ask()).body.generated_at).toBe('2026-12-26T20:01:00+08:00');
@@ -252,7 +258,7 @@ describe('events', () => {
         it('tries once a minute too when there is no copy to send', async () => {
             db.error = { message: 'down' };
             for (let i = 0; i < 5; i++) expect((await ask()).status).toBe(503);
-            expect(db.reads).toBe(2);
+            expect(db.reads).toBe(3);
             later(MINUTE);
             db.error = null;
             expect((await ask()).status).toBe(200);
@@ -295,12 +301,14 @@ describe('communities', () => {
         expect((await find('pizzapy')).logo).toBeNull();
     });
 
-    it('has one id per community and no account in two of them', () => {
-        const ids = COMMUNITIES.map(({ id }) => id);
-        const accounts = COMMUNITIES.flatMap((community) => community.accounts);
-        expect(new Set(ids).size).toBe(ids.length);
-        expect(new Set(accounts).size).toBe(accounts.length);
-        for (const topic of TOPICS) expect(COMMUNITIES.some(({ topics }) => topics.includes(topic))).toBe(true);
+    it('keeps an account where it was put, whatever its prefix or organization says', async () => {
+        db.accounts = [
+            pizzapy,
+            { ...pizzapyNew, community_id: 'aws-students' },
+            { ...campus, community_id: 'pizzapy' },
+        ];
+        expect((await find('pizzapy')).organizer_ids).toEqual([pizzapy.account_id, campus.account_id]);
+        expect((await find('aws-students')).organizer_ids).toEqual([pizzapyNew.account_id]);
     });
 });
 

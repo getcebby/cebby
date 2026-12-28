@@ -4,7 +4,6 @@
  * Within v1, add fields but never rename or remove one.
  */
 import { z } from 'zod';
-import { COMMUNITIES, TOPICS } from '../data/communities';
 
 const SITE = 'https://www.getcebby.com';
 export const DEFAULT_LIMIT = 100;
@@ -45,7 +44,7 @@ export const communitySchema = z.strictObject({
     id: z.string().describe('Permanent.'),
     name: z.string(),
     description: z.string().nullable(),
-    topics: z.array(z.enum(TOPICS)),
+    topics: z.array(z.string()).describe('Such as Web, Cloud or Design. New ones can appear.'),
     link: z.url().nullable().describe('Where to follow the community.'),
     logo: z.url().nullable(),
     organizer_ids: z.array(z.string()).describe('Every organizer id this community posts events under.'),
@@ -134,7 +133,7 @@ export function openApi() {
                     query('when', 'Which events to list.', { type: 'string', enum: WHEN, default: 'all' }),
                     query('community', 'Only events of this community.', {
                         type: 'string',
-                        examples: [COMMUNITIES[0].id],
+                        examples: ['pizzapy'],
                     }),
                     query('from', 'First day, in Cebu time.', { type: 'string', format: 'date' }),
                     query('to', 'Last day, in Cebu time.', { type: 'string', format: 'date' }),
@@ -151,7 +150,7 @@ export function openApi() {
             '/events/{id}': operation('getEvent', 'Get one event.', eventAnswer, id('The id or slug of an event.'), {
                 404: failure('No such event.'),
             }),
-            '/communities': operation('listCommunities', 'List communities.', communitiesAnswer, [], {}),
+            '/communities': operation('listCommunities', 'List communities by name.', communitiesAnswer, [], {}),
             '/communities/{id}': operation(
                 'getCommunity',
                 'Get one community.',

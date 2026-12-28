@@ -38,6 +38,7 @@ export type Database = {
                 Row: {
                     account_id: string;
                     account_details: Json | null;
+                    community_id: string | null;
                     created_at: string | null;
                     discovery_path: string | null;
                     ingest_kind: string | null;
@@ -54,6 +55,7 @@ export type Database = {
                 Insert: {
                     account_id: string;
                     account_details?: Json | null;
+                    community_id?: string | null;
                     created_at?: string | null;
                     discovery_path?: string | null;
                     ingest_kind?: string | null;
@@ -70,6 +72,7 @@ export type Database = {
                 Update: {
                     account_id?: string;
                     account_details?: Json | null;
+                    community_id?: string | null;
                     created_at?: string | null;
                     discovery_path?: string | null;
                     ingest_kind?: string | null;
@@ -82,6 +85,39 @@ export type Database = {
                     primary_photo?: string | null;
                     type?: string;
                     updated_at?: string | null;
+                };
+                Relationships: [];
+            };
+            communities: {
+                Row: {
+                    account_prefixes: string[];
+                    created_at: string;
+                    description: string | null;
+                    id: string;
+                    link: string | null;
+                    name: string;
+                    topics: string[];
+                    updated_at: string;
+                };
+                Insert: {
+                    account_prefixes?: string[];
+                    created_at?: string;
+                    description?: string | null;
+                    id: string;
+                    link?: string | null;
+                    name: string;
+                    topics?: string[];
+                    updated_at?: string;
+                };
+                Update: {
+                    account_prefixes?: string[];
+                    created_at?: string;
+                    description?: string | null;
+                    id?: string;
+                    link?: string | null;
+                    name?: string;
+                    topics?: string[];
+                    updated_at?: string;
                 };
                 Relationships: [];
             };
