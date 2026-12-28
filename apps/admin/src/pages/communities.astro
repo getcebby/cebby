@@ -10,7 +10,7 @@ const [{ data: communities, error }, { data: accounts, error: accountsError }] =
     supabase.from('accounts').select('account_id, name, type, community_id').not('community_id', 'is', null),
 ]);
 const loadError = error ?? accountsError;
-// Saving a form removes the accounts it doesn't list, so never show one with accounts missing.
+// A form without its accounts would look as if the community had none.
 const editable = loadError ? [] : (communities ?? []);
 if (loadError) console.error('[admin/communities]', loadError.message);
 

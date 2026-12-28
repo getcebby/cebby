@@ -45,6 +45,7 @@ const { community, accounts = [], topics } = Astro.props;
         Link
         <input name="link" type="url" value={community?.link} class="input w-full" />
     </label>
+    <input type="hidden" name="shown_account_ids" value={accounts.map(({ account_id }) => account_id).join(' ')} />
     <label class="block text-xs text-gray-500">
         Account ids, one per line
         <textarea name="account_ids" rows={Math.max(2, accounts.length)} class="input w-full font-mono"

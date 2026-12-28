@@ -22,7 +22,13 @@ describe('the community form', () => {
                 account_prefixes: [],
             },
             accountIds: ['107', 'pizzapy-ph'],
+            removedIds: [],
         });
+    });
+
+    it('removes only accounts that the form showed', () => {
+        const parsed = readCommunityForm(form({ name: 'x', shown_account_ids: '1 2 3', account_ids: '3\n4' }));
+        expect(parsed).toMatchObject({ accountIds: ['3', '4'], removedIds: ['1', '2'] });
     });
 
     it('says what is wrong', () => {
