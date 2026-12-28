@@ -107,3 +107,24 @@ export const COVER_FETCH_HEADERS = {
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
     'Accept': 'image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
 };
+
+/**
+ * The organizer rows to write for an event, in display order. Position 0 is the
+ * primary host.
+ *
+ * `replace` has the complete list, so its order wins. `merge` has only part of it
+ * (Facebook's API without the public page), so organizers already saved keep their
+ * place and new ones go after them. Otherwise one unreadable page would make a
+ * co-hosting partner page the primary host.
+ */
+export function organizersToWrite(
+    saved: { account_id: string; position: number }[],
+    incoming: { account_id: string; role?: string }[],
+    mode: 'replace' | 'merge',
+): { account_id: string; role: string; position: number }[] {
+    const seen = new Set(mode === 'merge' ? saved.map((row) => row.account_id) : []);
+    const first = mode === 'merge' ? Math.max(-1, ...saved.map((row) => row.position)) + 1 : 0;
+    return incoming
+        .filter(({ account_id }) => !seen.has(account_id) && seen.add(account_id))
+        .map(({ account_id, role }, i) => ({ account_id, role: role ?? 'host', position: first + i }));
+}

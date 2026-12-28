@@ -1,7 +1,13 @@
 import { supabase } from '../../shared/client.ts';
 import { Account, Event, EventSlugInsert, EventUpdate, IngestEvent, IngestResult } from '../../shared/types.ts';
 import type { Json } from '../../shared/database.types.ts';
-import { chooseCanonicalCover, COVER_FETCH_HEADERS, generateEventSlug, hostedCoverKeyStem } from './utils.ts';
+import {
+    chooseCanonicalCover,
+    COVER_FETCH_HEADERS,
+    generateEventSlug,
+    hostedCoverKeyStem,
+    organizersToWrite,
+} from './utils.ts';
 import { geocodeLocation, looksLikeOnlineEvent } from '../../shared/geocode.ts';
 import { PutObjectCommand, S3Client } from 'npm:@aws-sdk/client-s3@3';
 
@@ -181,19 +187,17 @@ async function writeOrganizers(
 ): Promise<void> {
     if (organizers.length === 0) return;
 
-    const seen = new Set<string>();
-    const uniqueOrganizers = organizers.filter((org) => {
-        if (seen.has(org.account_id)) return false;
-        seen.add(org.account_id);
-        return true;
-    });
+    const { data: saved, error: savedErr } = await supabase
+        .from('event_organizers')
+        .select('account_id, position')
+        .eq('event_id', eventId);
+    if (savedErr) {
+        console.warn(`[ingest] writeOrganizers select error for event ${eventId}:`, savedErr.message);
+        return;
+    }
 
-    const rows = uniqueOrganizers.map((org, i) => ({
-        event_id: eventId,
-        account_id: org.account_id,
-        role: org.role ?? 'host',
-        position: i,
-    }));
+    const rows = organizersToWrite(saved ?? [], organizers, mode).map((row) => ({ event_id: eventId, ...row }));
+    if (rows.length === 0) return;
     const { error } = await supabase
         .from('event_organizers')
         .upsert(rows, { onConflict: 'event_id,account_id' });
@@ -204,19 +208,8 @@ async function writeOrganizers(
 
     if (mode === 'merge') return;
 
-    const keep = new Set(uniqueOrganizers.map((org) => org.account_id));
-    const { data: existing, error: existingErr } = await supabase
-        .from('event_organizers')
-        .select('account_id')
-        .eq('event_id', eventId);
-    if (existingErr) {
-        console.warn(`[ingest] writeOrganizers select error for event ${eventId}:`, existingErr.message);
-        return;
-    }
-
-    const stale = (existing ?? [])
-        .map((row) => (row as { account_id: string }).account_id)
-        .filter((accountId) => !keep.has(accountId));
+    const keep = new Set(rows.map((row) => row.account_id));
+    const stale = (saved ?? []).map((row) => row.account_id).filter((accountId) => !keep.has(accountId));
     if (stale.length === 0) return;
 
     const { error: deleteErr } = await supabase
