@@ -27,7 +27,8 @@ export function skipReason(event: LumaEvent, details: LumaAccountDetails | null)
     const place = { ...event.own_place, address: event.location };
     if (!place.city && !place.region && !place.address) return cebuInPersonOnly ? 'no place given' : null;
     if (isInCebu(place)) return null;
-    const onlyText = !place.city && !place.region && !place.country;
-    if (onlyText && !ELSEWHERE.test(place.address ?? '')) return cebuInPersonOnly ? 'no known place given' : null;
+    if (event.typed_location && !ELSEWHERE.test(place.address ?? '')) {
+        return cebuInPersonOnly ? 'no known place given' : null;
+    }
     return `outside Cebu (${place.city ?? place.address ?? place.region})`;
 }

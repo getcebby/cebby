@@ -322,7 +322,8 @@ function mapNextDataEventToLumaEvent(
     };
 
     const typedAddress = geo?.mode === 'shown' ? geo.address?.trim() || null : null;
-    const physicalAddress = geo?.full_address || geo?.city || geo?.name || typedAddress;
+    const pickedAddress = geo?.full_address || geo?.city || geo?.name;
+    const physicalAddress = pickedAddress || typedAddress;
 
     let location: string | null;
     if (physicalAddress) {
@@ -366,6 +367,7 @@ function mapNextDataEventToLumaEvent(
         region,
         country,
         own_place: { city: geo?.city ?? null, region: geo?.region ?? null, country: geo?.country ?? null },
+        typed_location: !pickedAddress && !!typedAddress,
         presenters,
         presenter: primaryPresenter(presenters),
         hosts: collectHosts(event.hosts, pageData?.hosts),

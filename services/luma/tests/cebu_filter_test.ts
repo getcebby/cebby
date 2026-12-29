@@ -108,6 +108,11 @@ describe('skipReason', () => {
             expect(skipReason(event, ONLY_CEBU)).toBe('no known place given');
         });
 
+        it('still leaves out a picked place outside Cebu that has only a name', () => {
+            const event = lumaEvent({ geo_address_info: { name: 'Singapore Expo, Singapore' } });
+            expect(skipReason(event, null)).toContain('outside Cebu');
+        });
+
         it("doesn't publish one that isn't shown to everyone", () => {
             expect(lumaEvent(typed(TAGUIG, 'hidden')).location).toBeNull();
         });
