@@ -8,7 +8,7 @@
  */
 import { HERO_EVENTS, heroCopy } from '../lib/journey';
 import { chase, dayNumber, foldHours } from '../lib/sky';
-import { whenNow } from '../lib/when';
+import { whenNow, type WhenNow } from '../lib/when';
 import { mountSky } from './sky-scene';
 
 const root = document.querySelector<HTMLElement>('[data-sky-journey]');
@@ -86,7 +86,7 @@ function start(root: HTMLElement) {
     const heroList = root.querySelector<HTMLElement>('.hero-events');
     const heroEvents = [...root.querySelectorAll<HTMLElement>('[data-hero-event]')];
 
-    const writeWhen = (el: HTMLElement, { state, tag, words }: ReturnType<typeof whenNow>) => {
+    const writeWhen = (el: HTMLElement, { state, tag, words }: WhenNow) => {
         const text = [tag, ...words].filter(Boolean).join(' ');
         if (el.textContent!.replace(/\s+/g, ' ').trim() === text) return;
         const parts = words.map((word) => {

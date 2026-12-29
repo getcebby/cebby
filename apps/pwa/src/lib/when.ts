@@ -57,8 +57,14 @@ export function eventState(start: string, end: string | null | undefined, now: n
     return dayNumber(from) === dayNumber(now) ? 'today' : 'later';
 }
 
+export interface WhenNow {
+    state: EventState;
+    tag: string | null;
+    words: string[];
+}
+
 /** The homepage's line for when an event is: a tag if it is today, and the rest in pieces that don't break. */
-export function whenNow(start: string, end: string | null | undefined, now: number) {
+export function whenNow(start: string, end: string | null | undefined, now: number): WhenNow {
     const state = eventState(start, end, now);
     if (state === 'over') return { state, tag: null, words: ['This event is over.'] };
     if (state === 'later') return { state, tag: null, words: [...whenParts(start, end)] };
