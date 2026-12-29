@@ -33,6 +33,10 @@ interface NextDataGeoAddress {
     region?: string | null;
     country?: string | null;
     full_address?: string | null;
+    /** Set instead of the fields above when the host typed the address by hand (type "manual"). */
+    address?: string | null;
+    /** "shown" when the page gives the address to everyone, not only to guests. */
+    mode?: string | null;
     latitude?: number | null;
     longitude?: number | null;
 }
@@ -317,11 +321,12 @@ function mapNextDataEventToLumaEvent(
         online: 'Online',
     };
 
-    const hasPhysicalAddress = !!geo && !!(geo.full_address || geo.city || geo.name);
+    const typedAddress = geo?.mode === 'shown' ? geo.address?.trim() || null : null;
+    const physicalAddress = geo?.full_address || geo?.city || geo?.name || typedAddress;
 
     let location: string | null;
-    if (hasPhysicalAddress) {
-        location = geo.full_address || geo.city || geo.name || null;
+    if (physicalAddress) {
+        location = physicalAddress;
     } else if (event.location_type && event.location_type !== 'offline') {
         location = VIRTUAL_LABELS[event.location_type] ?? 'Online';
     } else {
