@@ -13,12 +13,12 @@ import { getCanonicalSource, getOrganizers } from '../lib/event-attribution';
 import { getEventTrustSignal, getSourceDomain, getTrustPillClass } from '../lib/event-trust';
 import { getEventsFeed, type EventsFeed } from '../lib/events-feed';
 import { detailsVersion } from '../lib/details-version';
-import { journeyEvents } from '../lib/journey';
+import { HERO_EVENTS, heroCopy, journeyEvents } from '../lib/journey';
 import { monthMark } from '../lib/months';
 import { getPartnerCards } from '../lib/partners';
 import { jsonForScript } from '../lib/safe-html';
 import { css, dayNumber, monthOf, nextDusk, sceneAt, waitLabel } from '../lib/sky';
-import { liveParts, whenParts } from '../lib/when';
+import { whenNow } from '../lib/when';
 
 // middleware.ts keeps the rendered HTML for 60s and serves it up to 5min more
 // while it makes a new one. The homepage is identical across users; the sky
@@ -42,7 +42,6 @@ if (!feed) Astro.response.status = 503;
 
 const MAX_STOPS = 12;
 const now = Date.now();
-const happening = feed?.events.happening ?? [];
 const ahead = feed ? journeyEvents(feed) : [];
 const recent = feed?.events.recent.slice(0, 2) ?? [];
 
@@ -62,7 +61,8 @@ function placeName(event: EventFromDB) {
 }
 
 const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
-    const live = happening.includes(event);
+    const when = whenNow(event.start_time, event.end_time, now);
+    const live = when.state === 'live';
     const moment = live ? now : new Date(event.start_time).getTime();
     const previous = i === 0 ? now : Math.max(now, new Date(list[i - 1].start_time).getTime());
     const organizers = getOrganizers(event);
@@ -75,7 +75,7 @@ const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
         month: monthOf(moment),
         href: `/events/${event.slug || event.id}`,
         wait: waitLabel(previous, moment),
-        when: (live ? liveParts : whenParts)(event.start_time, event.end_time),
+        when,
         place: placeName(event),
         organizer: organizers[0]?.name ?? null,
         others: organizers.length - 1,
@@ -84,11 +84,25 @@ const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
     };
 });
 const more = ahead.length - stops.length;
+const hero = heroCopy(
+    stops.map((s) => s.when.state),
+    more,
+);
+// What is on today is named at the top. Every stop has a line there, hidden until
+// its day comes, because this page can be opened from a cache days later.
+const near = stops.filter((s) => s.when.tag);
+const named = near.slice(0, HERO_EVENTS);
 
-// One mark per day, pointing at that day's first event.
+// One mark per day, pointing at that day's first event. Today's points at the top
+// when nothing is on.
 const today = String(dayNumber(now));
 const marks = [
-    { day: today, id: 'now', label: 'Now', mark: monthMark(monthOf(now)) },
+    {
+        day: today,
+        id: near[0] ? `event-${near[0].event.id}` : 'now',
+        label: near[0] && !near[0].live ? 'Today' : 'Now',
+        mark: monthMark(monthOf(now)),
+    },
     ...stops
         .filter((s, i) => s.day !== today && stops.findIndex((o) => o.day === s.day) === i)
         .map((s) => ({
@@ -195,10 +209,7 @@ const faqPageJsonLd = {
 };
 ---
 
-<Layout
-    title="cebby — Cebu tech events you can verify"
-    detailsVersion={detailsVersion([...ahead, ...recent])}
->
+<Layout title="cebby — Cebu tech events you can verify" detailsVersion={detailsVersion([...ahead, ...recent])}>
     <Fragment slot="head">
         <SEO
             title="cebby — Cebu tech events you can verify"
@@ -252,23 +263,35 @@ const faqPageJsonLd = {
         <main>
             <section class="stop stop-now" id="now" data-moment="now" data-day={today}>
                 <div class="stop-inner hero">
-                    <h1>
-                        {
-                            stops.length > 0
-                                ? "See what's coming in Cebu tech"
-                                : feed
-                                  ? 'A quiet sky over Cebu tech'
-                                  : "The events didn't load"
-                        }
-                    </h1>
-                    <p>
-                        {
-                            stops.length > 0
-                                ? `${ahead.length} ${ahead.length === 1 ? 'event is' : 'events are'} ahead. Scroll to travel to each one, under the sky it will have.`
-                                : feed
-                                  ? 'Nothing is announced right now. Get the calendar and the next event will find you.'
-                                  : 'Refresh the page to try again. The calendar may still work.'
-                        }
+                    <h1 data-hero-title>{feed ? hero.title : "The events didn't load"}</h1>
+                    {
+                        stops.length > 0 && (
+                            <ul class="hero-events" hidden={named.length === 0}>
+                                {stops.map((s) => (
+                                    <li hidden={!named.includes(s)} data-hero-event={`event-${s.event.id}`}>
+                                        <a href={s.href} data-astro-prefetch="tap">
+                                            <span class="when" data-when>
+                                                {s.when.tag && (
+                                                    <span class="when-tag" data-live={s.live}>
+                                                        {s.when.tag}
+                                                    </span>
+                                                )}{' '}
+                                                {s.when.words.map((part) => (
+                                                    <>
+                                                        <span>{part}</span>{' '}
+                                                    </>
+                                                ))}
+                                            </span>
+                                            <strong>{s.event.name}</strong>
+                                            {s.place && <span class="hero-place">{s.place}</span>}
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        )
+                    }
+                    <p data-hero-text data-unlisted={more}>
+                        {feed ? hero.text : 'Refresh the page to try again. The calendar may still work.'}
                     </p>
                     <div class="stop-actions">
                         <a href="/events" class="press-sm sky-button">See the list</a>
@@ -327,7 +350,12 @@ const faqPageJsonLd = {
                                 <div class="stop-text">
                                     <p class="when">
                                         <time datetime={s.event.start_time} data-when>
-                                            {s.when.map((part) => (
+                                            {s.when.tag && (
+                                                <span class="when-tag" data-live={s.live}>
+                                                    {s.when.tag}
+                                                </span>
+                                            )}{' '}
+                                            {s.when.words.map((part) => (
                                                 <>
                                                     <span>{part}</span>{' '}
                                                 </>
@@ -607,6 +635,9 @@ const faqPageJsonLd = {
             font-weight: 600;
             text-shadow: var(--sky-text-shadow);
         }
+        .journey-marks a[hidden] {
+            display: none;
+        }
         .journey-marks a span {
             opacity: 0.86;
         }
@@ -660,6 +691,8 @@ const faqPageJsonLd = {
     .stop {
         position: relative;
         display: grid;
+        /* A long place name is cut short, not left to widen the page. */
+        grid-template-columns: minmax(0, 1fr);
         align-items: center;
         min-height: 100svh;
         padding: 5.75rem clamp(1.25rem, 6vw, 6rem) 27svh;
@@ -688,6 +721,51 @@ const faqPageJsonLd = {
         font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
         font-weight: 500;
         line-height: 1.5;
+    }
+    /* Today's events need the room, so the heading gives some up. */
+    .hero:has(.hero-events:not([hidden])) h1 {
+        max-width: none;
+        font-size: clamp(2.1rem, 4.6vw, 4.5rem);
+    }
+    .hero-events {
+        max-width: 44rem;
+        margin-top: 1.4rem;
+    }
+    .hero:has(.hero-events:not([hidden])) .stop-actions {
+        margin-top: 1.4rem;
+    }
+    .hero-events li + li {
+        margin-top: 0.9rem;
+        padding-top: 0.9rem;
+        border-top: 1px solid rgb(255 255 255 / 0.3);
+    }
+    .hero-events a {
+        display: block;
+        text-shadow: var(--sky-text-shadow);
+    }
+    .hero-events strong {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        margin-top: 0.35rem;
+        font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+        font-weight: 800;
+        line-height: 1.2;
+        overflow-wrap: anywhere;
+    }
+    .hero-events a:hover strong {
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+    }
+    .hero-place {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin-top: 0.15rem;
+        font-weight: 500;
     }
     .stop-inner.has-cover {
         display: grid;
@@ -724,8 +802,29 @@ const faqPageJsonLd = {
         font-weight: 700;
         line-height: 1.3;
     }
-    .when span {
+    /* Global: scripts/sky-journey.ts writes these when an event starts. */
+    .when :global(span) {
         display: inline-block;
+    }
+    .when :global(.when-tag) {
+        margin-right: 0.35rem;
+        padding: 0.1em 0.65em;
+        border-radius: 999px;
+        background: #ffd36e;
+        color: #1c1b3a;
+        font-size: 0.875em;
+        font-weight: 800;
+        text-shadow: none;
+    }
+    .when :global(.when-tag[data-live='true'])::before {
+        content: '';
+        display: inline-block;
+        width: 0.5em;
+        height: 0.5em;
+        margin-right: 0.45em;
+        border-radius: 50%;
+        background: #c81e1e;
+        vertical-align: 0.1em;
     }
     .stop h2 {
         font-family: var(--font-sky);
@@ -910,7 +1009,6 @@ const faqPageJsonLd = {
 
     /* Communities, as lanterns on a string across the whole sky. */
     .stop-lanterns {
-        grid-template-columns: minmax(0, 1fr);
         /* 100vw includes a classic scrollbar; don't let the string overflow by it. */
         overflow-x: clip;
     }

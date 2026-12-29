@@ -6,9 +6,9 @@
  * both ends, and each event's month in between (lib/months.ts). The loop runs only until the sky has caught up with
  * the scroll, then stops, so a page at rest does no work.
  */
-import { endsAt } from '../lib/event-row';
-import { chase, foldHours } from '../lib/sky';
-import { liveParts, whenParts } from '../lib/when';
+import { HERO_EVENTS, heroCopy } from '../lib/journey';
+import { chase, dayNumber, foldHours } from '../lib/sky';
+import { whenNow } from '../lib/when';
 import { mountSky } from './sky-scene';
 
 const root = document.querySelector<HTMLElement>('[data-sky-journey]');
@@ -81,25 +81,67 @@ function start(root: HTMLElement) {
     let hours: number[] = [];
     let centers: number[] = [];
 
+    const heroTitle = root.querySelector<HTMLElement>('[data-hero-title]');
+    const heroText = root.querySelector<HTMLElement>('[data-hero-text]');
+    const heroList = root.querySelector<HTMLElement>('.hero-events');
+    const heroEvents = [...root.querySelectorAll<HTMLElement>('[data-hero-event]')];
+
+    const writeWhen = (el: HTMLElement, { state, tag, words }: ReturnType<typeof whenNow>) => {
+        const text = [tag, ...words].filter(Boolean).join(' ');
+        if (el.textContent!.replace(/\s+/g, ' ').trim() === text) return;
+        const parts = words.map((word) => {
+            const part = document.createElement('span');
+            part.textContent = word;
+            return part;
+        });
+        if (tag) {
+            const mark = document.createElement('span');
+            mark.className = 'when-tag';
+            mark.dataset.live = String(state === 'live');
+            mark.textContent = tag;
+            parts.unshift(mark);
+        }
+        el.replaceChildren(...parts.flatMap((part) => [part, ' ']));
+    };
+
     /** Events start and end while the page is open, or while it sat in a cache. */
     const readEvents = (now: number) => {
-        for (const el of stops) {
-            const { starts, ends } = el.dataset;
-            if (!starts) continue;
-            const begun = now >= Date.parse(starts);
-            const over = now > endsAt({ start_time: starts, end_time: ends });
-            el.dataset.moment = begun && !over ? 'now' : String(Date.parse(starts));
-            const words = over ? ['This event is over.'] : (begun ? liveParts : whenParts)(starts, ends);
-            const when = el.querySelector<HTMLElement>('[data-when]')!;
-            if (when.textContent!.replace(/\s+/g, ' ').trim() === words.filter(Boolean).join(' ')) continue;
-            when.replaceChildren(
-                ...words.filter(Boolean).flatMap((word) => {
-                    const part = document.createElement('span');
-                    part.textContent = word!;
-                    return [part, ' '];
-                }),
-            );
+        const today = String(dayNumber(now));
+        const events = stops
+            .filter((el) => el.dataset.starts)
+            .map((el) => ({ el, when: whenNow(el.dataset.starts!, el.dataset.ends, now) }));
+        for (const { el, when } of events) {
+            const start = Date.parse(el.dataset.starts!);
+            const live = when.state === 'live';
+            el.dataset.moment = live ? 'now' : String(start);
+            el.dataset.day = live ? today : String(dayNumber(start));
+            writeWhen(el.querySelector<HTMLElement>('[data-when]')!, when);
         }
+        // No events: the server said why, and nothing here can change it.
+        if (events.length === 0 || !heroTitle || !heroText) return;
+
+        const near = events.filter(({ when }) => when.tag);
+        const named = near.slice(0, HERO_EVENTS);
+        for (const line of heroEvents) {
+            const event = named.find(({ el }) => el.id === line.dataset.heroEvent);
+            line.hidden = !event;
+            if (event) writeWhen(line.querySelector<HTMLElement>('[data-when]')!, event.when);
+        }
+        if (heroList) heroList.hidden = named.length === 0;
+        const copy = heroCopy(
+            events.map(({ when }) => when.state),
+            Number(heroText.dataset.unlisted),
+        );
+        if (heroTitle.textContent!.trim() !== copy.title) heroTitle.textContent = copy.title;
+        if (heroText.textContent!.trim() !== copy.text) heroText.textContent = copy.text;
+
+        // The first mark is today's. A page from a cache may have another for the same day.
+        const [first, ...others] = marks;
+        if (!first) return;
+        stops[0].dataset.day = first.dataset.mark = today;
+        first.setAttribute('href', `#${near[0]?.el.id ?? 'now'}`);
+        write(first.querySelector('span')!, near[0] && near[0].when.state !== 'live' ? 'Today' : 'Now');
+        for (const mark of others) mark.hidden = Number(mark.dataset.mark) <= Number(today);
     };
 
     // Stops marked "now" follow the clock; cached HTML can be hours old.

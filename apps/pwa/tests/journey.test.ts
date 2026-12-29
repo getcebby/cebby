@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { agendaEvents, journeyEvents } from '../src/lib/journey';
+import { agendaEvents, heroCopy, journeyEvents } from '../src/lib/journey';
 import type { EventFromDB } from '../src/types/database';
 import { groupEventsByPeriod } from '../src/utils/events';
 
@@ -61,4 +61,29 @@ it('leaves cancelled events out of the homepage', () => {
     const off = { id: 2, start_time: '2026-12-28T05:00:00Z', status: 'cancelled' } as unknown as EventFromDB;
     const feed = { events: { happening: [{ ...off, id: 3 }] }, allUpcomingEvents: [off, on] } as never;
     expect(journeyEvents(feed).map((event) => event.id)).toEqual([1]);
+});
+
+describe('the top of the homepage', () => {
+    it('names today and counts only the rest as ahead', () => {
+        expect(heroCopy(['today', 'later', 'later', 'later', 'later'])).toEqual({
+            title: 'Today in Cebu tech',
+            text: '4 more are ahead. Scroll to travel to each one, under the sky it will have.',
+        });
+    });
+
+    it('says when something is on', () => {
+        expect(heroCopy(['live', 'today', 'later']).title).toBe('Happening now in Cebu tech');
+        expect(heroCopy(['live']).text).toBe('Nothing else is announced yet.');
+    });
+
+    it('counts what the list leaves out', () => {
+        expect(heroCopy(['live', 'today', 'today', 'today', 'today', 'later'], 2).text).toMatch(
+            /^3 more today, and 3 ahead\./,
+        );
+    });
+
+    it('goes back to what is coming once today is over', () => {
+        expect(heroCopy(['over', 'later']).text).toMatch(/^1 event is ahead\./);
+        expect(heroCopy(['over']).title).toBe('A quiet sky over Cebu tech');
+    });
 });
