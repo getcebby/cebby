@@ -270,9 +270,11 @@ const faqPageJsonLd = {
                                 {stops.map((s) => (
                                     <li hidden={!named.includes(s)} data-hero-event={`event-${s.event.id}`}>
                                         <a href={s.href} data-astro-prefetch="tap">
+                                            <strong class={titleFit(s.event.name)}>{s.event.name}</strong>
+                                            {/* The heading says today, so only a running event gets a tag. */}
                                             <span class="when" data-when>
-                                                {s.when.tag && (
-                                                    <span class="when-tag" data-live={s.live}>
+                                                {s.live && (
+                                                    <span class="when-tag" data-live="true">
                                                         {s.when.tag}
                                                     </span>
                                                 )}{' '}
@@ -282,7 +284,6 @@ const faqPageJsonLd = {
                                                     </>
                                                 ))}
                                             </span>
-                                            <strong>{s.event.name}</strong>
                                             {s.place && <span class="hero-place">{s.place}</span>}
                                         </a>
                                     </li>
@@ -722,36 +723,50 @@ const faqPageJsonLd = {
         font-weight: 500;
         line-height: 1.5;
     }
-    /* Today's events need the room, so the heading gives some up. */
-    .hero:has(.hero-events:not([hidden])) h1 {
-        max-width: none;
-        font-size: clamp(2.1rem, 4.6vw, 4.5rem);
+    /* With something on today, its name is the headline and everything else is quiet. */
+    .hero:has(.hero-events:not([hidden])) {
+        & h1 {
+            max-width: none;
+            font-size: clamp(1.125rem, 1.6vw, 1.375rem);
+            font-weight: 600;
+            font-stretch: 100%;
+            line-height: 1.3;
+            letter-spacing: 0;
+        }
+        & p {
+            margin-top: 2rem;
+            font-size: 1rem;
+            font-weight: 400;
+        }
+        & .stop-actions {
+            margin-top: 1.25rem;
+        }
     }
     .hero-events {
-        max-width: 44rem;
-        margin-top: 1.4rem;
-    }
-    .hero:has(.hero-events:not([hidden])) .stop-actions {
-        margin-top: 1.4rem;
-    }
-    .hero-events li + li {
+        max-width: 56rem;
         margin-top: 0.9rem;
-        padding-top: 0.9rem;
-        border-top: 1px solid rgb(255 255 255 / 0.3);
     }
+    .hero-events li:not([hidden]) ~ li {
+        margin-top: 1.75rem;
+    }
+    /* A filter, because a text shadow is cut to a box where a long name is clipped. */
     .hero-events a {
         display: block;
-        text-shadow: var(--sky-text-shadow);
+        filter: drop-shadow(0 1px 1px rgb(8 12 40 / 0.28)) drop-shadow(0 2px 10px rgb(8 12 40 / 0.4));
     }
     .hero-events strong {
         display: -webkit-box;
         -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
+        -webkit-line-clamp: 3;
         overflow: hidden;
-        margin-top: 0.35rem;
-        font-size: clamp(1.25rem, 2.2vw, 1.75rem);
-        font-weight: 800;
-        line-height: 1.2;
+        /* Room for the tail of a g, and not enough to show a fourth line. */
+        padding-bottom: 0.12em;
+        font-family: var(--font-sky);
+        font-size: clamp(1.75rem, min(3.7vw, 6svh), 3.25rem);
+        font-weight: 750;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
         overflow-wrap: anywhere;
     }
     .hero-events a:hover strong {
@@ -759,13 +774,20 @@ const faqPageJsonLd = {
         text-decoration-thickness: 2px;
         text-underline-offset: 4px;
     }
-    .hero-place {
+    .hero-events .when {
+        position: relative;
         display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        margin-top: 0.15rem;
-        font-weight: 500;
+        margin-top: 0.5rem;
+        font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+        font-weight: 600;
+    }
+    .hero-place {
+        position: relative;
+        display: block;
+        margin-top: 0.1rem;
+        font-size: 1rem;
+        font-weight: 400;
+        line-height: 1.4;
     }
     .stop-inner.has-cover {
         display: grid;
@@ -813,7 +835,7 @@ const faqPageJsonLd = {
         background: #ffd36e;
         color: #1c1b3a;
         font-size: 0.875em;
-        font-weight: 800;
+        font-weight: 700;
         text-shadow: none;
     }
     .when :global(.when-tag[data-live='true'])::before {

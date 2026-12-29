@@ -67,12 +67,12 @@ describe('the top of the homepage', () => {
     it('names today and counts only the rest as ahead', () => {
         expect(heroCopy(['today', 'later', 'later', 'later', 'later'])).toEqual({
             title: 'Today in Cebu tech',
-            text: '4 more are ahead. Scroll to travel to each one, under the sky it will have.',
+            text: '4 more are ahead. Scroll to see them.',
         });
     });
 
-    it('says when something is on', () => {
-        expect(heroCopy(['live', 'today', 'later']).title).toBe('Happening now in Cebu tech');
+    it('counts a running event as today', () => {
+        expect(heroCopy(['live', 'today', 'later']).title).toBe('Today in Cebu tech');
         expect(heroCopy(['live']).text).toBe('Nothing else is announced yet.');
     });
 

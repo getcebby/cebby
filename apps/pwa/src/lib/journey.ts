@@ -32,8 +32,7 @@ export const HERO_EVENTS = 2;
  */
 export function heroCopy(states: EventState[], unlisted = 0): { title: string; text: string } {
     const count = (state: EventState) => states.filter((s) => s === state).length;
-    const live = count('live');
-    const near = live + count('today');
+    const near = count('live') + count('today');
     const ahead = count('later') + unlisted;
     const travel = 'Scroll to travel to each one, under the sky it will have.';
     if (near === 0) {
@@ -47,9 +46,14 @@ export function heroCopy(states: EventState[], unlisted = 0): { title: string; t
                   text: `${ahead} ${ahead === 1 ? 'event is' : 'events are'} ahead. ${travel}`,
               };
     }
-    const title = live > 0 ? 'Happening now in Cebu tech' : 'Today in Cebu tech';
+    // A running event says so itself, next to its time.
+    const title = 'Today in Cebu tech';
     const extra = Math.max(0, near - HERO_EVENTS);
-    if (extra > 0) return { title, text: `${extra} more today${ahead > 0 ? `, and ${ahead} ahead` : ''}. ${travel}` };
+    if (extra > 0)
+        return { title, text: `${extra} more today${ahead > 0 ? `, and ${ahead} ahead` : ''}. Scroll to see them.` };
     if (ahead === 0) return { title, text: 'Nothing else is announced yet.' };
-    return { title, text: `${ahead} more ${ahead === 1 ? 'is' : 'are'} ahead. ${travel}` };
+    return {
+        title,
+        text: `${ahead} more ${ahead === 1 ? 'is' : 'are'} ahead. Scroll to see ${ahead === 1 ? 'it' : 'them'}.`,
+    };
 }

@@ -125,7 +125,10 @@ function start(root: HTMLElement) {
         for (const line of heroEvents) {
             const event = named.find(({ el }) => el.id === line.dataset.heroEvent);
             line.hidden = !event;
-            if (event) writeWhen(line.querySelector<HTMLElement>('[data-when]')!, event.when);
+            if (!event) continue;
+            // The heading says today, so only a running event gets a tag.
+            const tag = event.when.state === 'live' ? event.when.tag : null;
+            writeWhen(line.querySelector<HTMLElement>('[data-when]')!, { ...event.when, tag });
         }
         if (heroList) heroList.hidden = named.length === 0;
         const copy = heroCopy(
