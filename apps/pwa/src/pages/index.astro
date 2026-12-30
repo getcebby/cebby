@@ -81,7 +81,7 @@ const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
         place: placeName(event),
         organizer: organizers[0]?.name ?? null,
         others: organizers.length - 1,
-        logos: organizers.filter((o) => o.primary_photo).slice(0, 3),
+        logos: organizers.filter((o) => o.primary_photo).slice(0, 4),
         source: getSourceDomain(canonical) ?? canonical?.display_name ?? null,
         trust: getEventTrustSignal(event),
     };
@@ -383,7 +383,9 @@ const faqPageJsonLd = {
                                                 {s.place && <span>{s.place}</span>}
                                                 {s.organizer && (
                                                     <span class="host">
-                                                        {s.place ? 'with' : 'With'}
+                                                        {s.place ? 'with ' : 'With '}
+                                                        {s.organizer}
+                                                        {s.others > 0 && ` and ${s.others} more`}
                                                         {s.logos.length > 0 && (
                                                             <span class="host-logos">
                                                                 {s.logos.map((o) => (
@@ -394,10 +396,6 @@ const faqPageJsonLd = {
                                                                 ))}
                                                             </span>
                                                         )}
-                                                        <span>
-                                                            {s.organizer}
-                                                            {s.others > 0 && ` and ${s.others} more`}
-                                                        </span>
                                                     </span>
                                                 )}
                                             </span>
@@ -923,18 +921,36 @@ const faqPageJsonLd = {
     .where span {
         display: block;
     }
-    .where .host {
-        display: flex;
-        align-items: center;
-        gap: 0.3em;
-        margin-top: 0.2rem;
-    }
+    /* After the names, overlapping. Nothing goes behind a logo but the sky. */
     .where .host-logos {
         --logo: 1.6rem;
-        display: flex;
-        flex-shrink: 0;
-        gap: 0.25rem;
-        margin-inline: 0.1rem;
+        --logo-radius: 50%;
+        --logo-plate: none;
+        --overlap: 0.4rem;
+        display: inline-flex;
+        margin-left: 0.35rem;
+        vertical-align: middle;
+    }
+    /* Only the letter that stands in for a missing picture has a colour of its own. */
+    .host-logos > :global(.community-logo) {
+        background: #4a2794;
+        color: #fff;
+        text-shadow: none;
+    }
+    .host-logos > :global(.community-logo:has(.is-loaded)) {
+        background: none;
+        color: transparent;
+    }
+    .host-logos > :global(.community-logo + .community-logo) {
+        margin-left: calc(-1 * var(--overlap));
+    }
+    /* Each is cut away where the next one starts, which leaves a gap instead of a ring. */
+    .host-logos > :global(.community-logo:not(:last-child)) {
+        mask: radial-gradient(
+            circle at calc(150% - var(--overlap)) 50%,
+            transparent calc(var(--logo) / 2 + 2px),
+            #000 calc(var(--logo) / 2 + 2.5px)
+        );
     }
     /* The pill is taller than the words beside it, so centre them on each other. */
     .stop-text time {
