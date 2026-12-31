@@ -19,11 +19,11 @@
         "appPort": 4322
     },
     "dependencies": {
-        "@astrojs/check": "^0.9.4",
-        "@astrojs/node": "^9.5.5",
-        "@astrojs/tailwind": "^5.1.4",
+        "@astrojs/check": "^0.9.12",
+        "@astrojs/node": "^11.2.3",
         "@supabase/supabase-js": "^2.47.10",
-        "astro": "5.18.2",
+        "astro": "7.5.5",
+        "autoprefixer": "^10.4.21",
         "tailwindcss": "^3.4.17"
     },
     "devDependencies": {
