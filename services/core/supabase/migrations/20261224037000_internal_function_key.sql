@@ -12,8 +12,11 @@
 --   - the admin app and the scripts, which read it with the service role;
 --   - the cron-sync-* functions, for the calls they make to other functions.
 --
--- The key is made here, from gen_random_uuid() (pg_strong_random), and never
--- leaves the database except to those callers. Nobody has to set it by hand.
+-- The key is made here, from gen_random_uuid() (pg_strong_random). Nobody has
+-- to set it by hand. app_secrets is readable by service_role and postgres only,
+-- but every request the database sends waits a few seconds in
+-- net.http_request_queue with its headers. The net schema isn't exposed to the
+-- API roles; database logins that can read pg_net's tables can see it there.
 --
 -- Rollout: until this migration runs, the functions find no key and let calls
 -- through as before, so the order the functions and this migration deploy in

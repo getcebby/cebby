@@ -4,9 +4,12 @@
 // The functions gateway accepts any valid project JWT, the public anon key
 // included, and pg_cron's bearer is that key. So the gateway alone doesn't say
 // who is calling. Internal callers also send INTERNAL_KEY_HEADER with the value
-// of app_secrets.internal_fn_key, which only service_role and the database can
-// read: pg_cron (private.internal_fn_headers()), the admin app, the cron-sync-*
-// functions and the scripts.
+// of app_secrets.internal_fn_key: pg_cron (private.internal_fn_headers()), the
+// admin app, the cron-sync-* functions and the scripts. app_secrets is readable
+// by service_role and postgres only. The key also sits in pg_net's request queue
+// (net.http_request_queue) for the seconds before each request is sent; the API
+// roles can't reach the net schema, but database logins that can read pg_net's
+// tables can (ARCHITECTURE.md, "Known gap"). Rotate it if one of those leaks.
 //
 // Rollout: migration 20261224037000 creates the key. Until it has run there is
 // no key to check against, so calls are let through as before and logged; this
