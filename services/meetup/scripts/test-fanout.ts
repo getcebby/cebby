@@ -52,6 +52,21 @@ if (!SUPA_URL || !SUPA_KEY) {
 const supabase = createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: false } });
 const FN_URL = `${SUPA_URL}/functions/v1/retrieve-and-sync-to-db-meetup-events`;
 
+// The import functions also want app_secrets.internal_fn_key in this header
+// (core/supabase/shared/internal-call.ts). Null until migration 20261224037000 has run.
+const { data: keyRow, error: keyErr } = await supabase
+    .from('app_secrets')
+    .select('value')
+    .eq('name', 'internal_fn_key')
+    .maybeSingle();
+if (keyErr) {
+    console.error(`Could not read app_secrets.internal_fn_key: ${keyErr.message}`);
+    Deno.exit(1);
+}
+const internalKeyHeader: Record<string, string> = keyRow
+    ? { 'x-cebby-internal-key': (keyRow as { value: string }).value }
+    : {};
+
 // --- single-account direct invoke ---
 
 async function invokeSingle(accountId: string): Promise<void> {
@@ -72,6 +87,7 @@ async function invokeSingle(accountId: string): Promise<void> {
         headers: {
             'Authorization': `Bearer ${SUPA_KEY}`,
             'Content-Type': 'application/json',
+            ...internalKeyHeader,
         },
         body: JSON.stringify(account),
     });
@@ -104,7 +120,7 @@ async function syncAll(): Promise<void> {
         try {
             const res = await fetch(FN_URL, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json' },
+                headers: { 'Authorization': `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json', ...internalKeyHeader },
                 body: JSON.stringify(account),
                 signal: AbortSignal.timeout(waitSec * 1000),
             });

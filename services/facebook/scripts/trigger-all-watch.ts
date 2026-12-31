@@ -47,6 +47,21 @@ if (!fnJwt) {
     Deno.exit(1);
 }
 
+// The import functions also want app_secrets.internal_fn_key in this header
+// (core/supabase/shared/internal-call.ts). Null until migration 20261224037000 has run.
+const { data: keyRow, error: keyErr } = await supabase
+    .from('app_secrets')
+    .select('value')
+    .eq('name', 'internal_fn_key')
+    .maybeSingle();
+if (keyErr) {
+    console.error(`Could not read app_secrets.internal_fn_key: ${keyErr.message}`);
+    Deno.exit(1);
+}
+const internalKeyHeader: Record<string, string> = keyRow
+    ? { 'x-cebby-internal-key': (keyRow as { value: string }).value }
+    : {};
+
 console.log('');
 let ok = 0, fail = 0, totalIngested = 0;
 for (let i = 0; i < accounts!.length; i++) {
@@ -58,7 +73,7 @@ for (let i = 0; i < accounts!.length; i++) {
         const start = Date.now();
         const res = await fetch(`${URL_V2}/functions/v1/retrieve-and-sync-to-db-events`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fnJwt}` },
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fnJwt}`, ...internalKeyHeader },
             body: JSON.stringify(account),
         });
         const text = await res.text();

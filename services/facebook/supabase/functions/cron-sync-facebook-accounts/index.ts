@@ -1,11 +1,19 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { getInternalKey, refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
+import { internalCallHeaders } from '@service/core/supabase/shared/internal-call.ts';
 import { supabase, supabaseUrl } from '@service/core/supabase/shared/client.ts';
 import { Tables } from '@service/core/supabase/shared/database.types.ts';
 
 // See cron-sync-luma-calendars for why we read INTERNAL_FN_JWT here.
 const fnAuthKey = Deno.env.get('INTERNAL_FN_JWT') ?? Deno.env.get('SUPABASE_ANON_KEY')!;
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'cron-sync-facebook-accounts');
+    if (denied) return denied;
+    // Passed on to the per-account function, which checks it too.
+    const internalKey = await getInternalKey();
+
     try {
         console.log('Fetching active Facebook accounts...');
         const { data: accounts, error } = await supabase
@@ -24,10 +32,7 @@ Deno.serve(async () => {
             console.log(`Calling function for account ${account.account_id}...`);
             return fetch(`${supabaseUrl}/functions/v1/retrieve-and-sync-to-db-events`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${fnAuthKey}`,
-                },
+                headers: internalCallHeaders(fnAuthKey, internalKey),
                 body: JSON.stringify(account),
             })
                 .then(async (response) => {

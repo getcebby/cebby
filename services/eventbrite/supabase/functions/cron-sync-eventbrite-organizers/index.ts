@@ -1,4 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { getInternalKey, refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
+import { internalCallHeaders } from '@service/core/supabase/shared/internal-call.ts';
 import { supabase, supabaseUrl } from '@service/core/supabase/shared/client.ts';
 import { Tables } from '@service/core/supabase/shared/database.types.ts';
 
@@ -9,7 +11,13 @@ import { Tables } from '@service/core/supabase/shared/database.types.ts';
  */
 const fnAuthKey = Deno.env.get('INTERNAL_FN_JWT') ?? Deno.env.get('SUPABASE_ANON_KEY')!;
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'cron-sync-eventbrite-organizers');
+    if (denied) return denied;
+    // Passed on to the per-account function, which checks it too.
+    const internalKey = await getInternalKey();
+
     try {
         const { data: accounts, error } = await supabase
             .from('accounts')
@@ -28,10 +36,7 @@ Deno.serve(async () => {
                     `${supabaseUrl}/functions/v1/retrieve-and-sync-to-db-eventbrite-events`,
                     {
                         method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            Authorization: `Bearer ${fnAuthKey}`,
-                        },
+                        headers: internalCallHeaders(fnAuthKey, internalKey),
                         body: JSON.stringify(account),
                     },
                 );

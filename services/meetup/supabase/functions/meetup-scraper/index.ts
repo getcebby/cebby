@@ -1,4 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
 import { handleLinkCheck } from '@service/core/supabase/shared/link-check-endpoint.ts';
 import { IngestEvent } from '@service/core/supabase/shared/types.ts';
 import { eventFormat } from '@service/core/supabase/shared/event-format.ts';
@@ -84,6 +85,10 @@ async function processEvent({ url }: { url: string }) {
 }
 
 Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'meetup-scraper');
+    if (denied) return denied;
+
     if (req.method !== 'POST') {
         return new Response('Method not allowed', { status: 405 });
     }
