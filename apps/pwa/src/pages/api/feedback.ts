@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { Client } from '@notionhq/client';
 import { NOTION_API_KEY, NOTION_DATABASE_ID } from 'astro:env/server';
+import { guardFeedbackRequest } from '../../lib/feedback-guard';
 
 interface FeedbackContext {
     pageUrl?: string;
@@ -86,14 +87,22 @@ function buildFeedbackMessage(
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
-    const { env } = (locals as any).runtime;
+    const runtime = (locals as any).runtime;
+
+    // Origin, size, hidden-field and rate checks come first: nothing reaches
+    // Notion until they pass.
+    const guard = await guardFeedbackRequest(request, {
+        cache: runtime?.caches?.default,
+        clientIp: request.headers.get('cf-connecting-ip'),
+    });
+    if (!guard.ok) return guard.response;
 
     const notion = new Client({
-        auth: NOTION_API_KEY || env.NOTION_API_KEY,
+        auth: NOTION_API_KEY || runtime?.env?.NOTION_API_KEY,
     });
 
     try {
-        const payload = (await request.json()) as FeedbackPayload;
+        const payload = guard.payload as FeedbackPayload;
         const message = sanitizeText(payload.message, 4000);
         const email = sanitizeText(payload.email, 254);
 
