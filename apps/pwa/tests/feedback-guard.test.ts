@@ -5,6 +5,7 @@ import {
     MAX_BODY_BYTES,
     OVERALL_LIMIT,
     PER_VISITOR_LIMIT,
+    visitorKey,
     WINDOW_SECONDS,
 } from '../src/lib/feedback-guard';
 
@@ -122,5 +123,50 @@ describe('guardFeedbackRequest', () => {
         expect((await guardFeedbackRequest(post({ message: 'hi' }), { cache: broken, clientIp: '1.2.3.4' })).ok)
             .toBe(true);
         expect((await guardFeedbackRequest(post({ message: 'hi' }), { clientIp: '1.2.3.4' })).ok).toBe(true);
+    });
+
+    it('stops reading a body that passes the cap without saying how long it is', async () => {
+        const chunk = new TextEncoder().encode('x'.repeat(8 * 1024));
+        let pulled = 0;
+        const stream = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                pulled++;
+                controller.enqueue(chunk);
+            },
+        });
+        const request = new Request(`${SITE}/api/feedback`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Origin: SITE },
+            body: stream,
+            duplex: 'half',
+        } as RequestInit);
+        const result = await guardFeedbackRequest(request);
+        expect(!result.ok && result.response.status).toBe(413);
+        expect(pulled).toBeLessThan(10);
+    });
+
+    it('turns away an empty message before it counts against the limits', async () => {
+        const { cache, saved } = memoryCache();
+        const result = await guardFeedbackRequest(post({ message: '   ' }), { cache, clientIp: '1.2.3.4', now: 0 });
+        expect(!result.ok && result.response.status).toBe(400);
+        expect(saved.size).toBe(0);
+    });
+
+    it('counts an IPv6 /64 as one visitor and an IPv4 address on its own', () => {
+        expect(visitorKey('2001:db8:1:2:aaaa::1')).toBe(visitorKey('2001:0db8:0001:0002:ffff:1:2:3'));
+        expect(visitorKey('2001:db8:1:2::1')).not.toBe(visitorKey('2001:db8:1:3::1'));
+        expect(visitorKey('2001:db8::1')).toBe('2001:0db8:0000:0000::/64');
+        expect(visitorKey('203.0.113.7')).toBe('203.0.113.7');
+        expect(visitorKey('203.0.113.7')).not.toBe(visitorKey('203.0.113.8'));
+    });
+
+    it('shares one count across a visitor\'s IPv6 /64', async () => {
+        const { cache } = memoryCache();
+        for (let i = 0; i < PER_VISITOR_LIMIT; i++) {
+            const ip = `2001:db8:1:2::${i + 1}`;
+            expect((await guardFeedbackRequest(post({ message: 'hi' }), { cache, clientIp: ip, now: 0 })).ok).toBe(true);
+        }
+        const over = await guardFeedbackRequest(post({ message: 'hi' }), { cache, clientIp: '2001:db8:1:2::99', now: 0 });
+        expect(!over.ok && over.response.status).toBe(429);
     });
 });

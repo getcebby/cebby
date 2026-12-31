@@ -60,8 +60,45 @@ function isSameOrigin(request: Request): boolean {
 async function readCappedBody(request: Request): Promise<string | null> {
     const declared = Number(request.headers.get('content-length') ?? '0');
     if (declared > MAX_BODY_BYTES) return null;
-    const text = await request.text();
-    return new TextEncoder().encode(text).length > MAX_BODY_BYTES ? null : text;
+    if (!request.body) return '';
+    // Stop reading as soon as the cap is passed, whatever Content-Length said.
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BODY_BYTES) {
+            await reader.cancel();
+            return null;
+        }
+        chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Who counts as one visitor: a whole IPv4 address, or an IPv6 /64, the block one
+ * home or phone network usually gets, so changing addresses within it doesn't
+ * reset the count.
+ */
+export function visitorKey(ip: string): string {
+    const address = ip.trim().toLowerCase();
+    if (!address.includes(':')) return address;
+    const [head, tail = ''] = address.split('::');
+    const left = head ? head.split(':') : [];
+    const right = tail ? tail.split(':') : [];
+    const groups = address.includes('::')
+        ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+        : left;
+    return groups.slice(0, 4).map((g) => g.padStart(4, '0')).join(':') + '::/64';
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -107,13 +144,17 @@ export async function guardFeedbackRequest(request: Request, options: GuardOptio
     const trap = fields[HONEYPOT_FIELD];
     if (typeof trap === 'string' && trap.trim() !== '') return { ok: false, response: json({ success: true }, 200) };
 
+    // Only a message the route would keep counts against the limits.
+    const message = fields.message;
+    if (typeof message !== 'string' || message.trim() === '') return reject(400, 'Message is required');
+
     if (options.cache) {
         const origin = new URL(request.url).origin;
         const bucket = Math.floor((options.now ?? Date.now()) / (WINDOW_SECONDS * 1000));
         const retry = { 'Retry-After': String(WINDOW_SECONDS) };
         try {
             if (options.clientIp) {
-                const visitor = await sha256Hex(options.clientIp);
+                const visitor = await sha256Hex(visitorKey(options.clientIp));
                 const key = `${origin}/__feedback-throttle/visitor/${visitor}/${bucket}`;
                 if (!(await withinLimit(options.cache, key, PER_VISITOR_LIMIT))) {
                     return reject(429, 'Too many messages. Try again in a few minutes.', retry);
