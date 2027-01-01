@@ -49,6 +49,8 @@ export interface LumaEvent {
     country: string | null;
     /** What the event itself says about its place, with nothing borrowed from the calendar. */
     own_place: { city: string | null; region: string | null; country: string | null };
+    /** True when `location` is an address the host typed by hand, so it may not name a real place. */
+    typed_location: boolean;
     /**
      * The "Presented by" attribution list. May be empty for hosted-only Luma
      * events where Luma exposes a Hosted By section but no Presented by entity.

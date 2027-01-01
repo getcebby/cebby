@@ -82,4 +82,39 @@ describe('skipReason', () => {
         expect(skipReason(event, null)).toBeNull();
         expect(skipReason(event, ONLY_CEBU)).toBe('no place given');
     });
+
+    describe('with an address the host typed by hand', () => {
+        const typed = (address: string, mode = 'shown') => ({ geo_address_info: { type: 'manual', address, mode } });
+        const TAGUIG =
+            'Unit 3308, High Street South Corporate Plaza Tower 2, 26th St and 11th Ave, Bonifacio Global City, Taguig 1634, Metro Manila, Philippines';
+
+        it('leaves out one outside Cebu, for any account', () => {
+            const event = lumaEvent(typed(TAGUIG), CEBU_CALENDAR);
+            expect(event.location).toBe(TAGUIG);
+            expect(skipReason(event, null)).toContain('outside Cebu');
+            expect(skipReason(event, ONLY_CEBU)).toContain('outside Cebu');
+        });
+
+        it('keeps one in Cebu, for any account', () => {
+            const event = lumaEvent(typed('5F Skyrise 4, IT Park, Cebu City'));
+            expect(event.location).toBe('5F Skyrise 4, IT Park, Cebu City');
+            expect(skipReason(event, null)).toBeNull();
+            expect(skipReason(event, ONLY_CEBU)).toBeNull();
+        });
+
+        it('treats one that names no place we know like an event with no place', () => {
+            const event = lumaEvent(typed('Venue to be announced'));
+            expect(skipReason(event, null)).toBeNull();
+            expect(skipReason(event, ONLY_CEBU)).toBe('no known place given');
+        });
+
+        it('still leaves out a picked place outside Cebu that has only a name', () => {
+            const event = lumaEvent({ geo_address_info: { name: 'Singapore Expo, Singapore' } });
+            expect(skipReason(event, null)).toContain('outside Cebu');
+        });
+
+        it("doesn't publish one that isn't shown to everyone", () => {
+            expect(lumaEvent(typed(TAGUIG, 'hidden')).location).toBeNull();
+        });
+    });
 });
