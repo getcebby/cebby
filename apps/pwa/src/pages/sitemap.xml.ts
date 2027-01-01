@@ -45,6 +45,11 @@ const generateSitemapXml = (events: SitemapEventData[], baseUrl: string) => {
     <loc>${baseUrl}/brand</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>${baseUrl}/developers</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
   </url>`;
 
     // Add each event URL

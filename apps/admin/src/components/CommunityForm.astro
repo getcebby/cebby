@@ -1,0 +1,70 @@
+---
+import type { CommunityFields } from '../lib/community-form';
+
+interface Props {
+    /** Leave out to add a new one. */
+    community?: CommunityFields & { id: string };
+    accounts?: { account_id: string; name: string; type: string }[];
+    /** Topics already in use, so the same one isn't written two ways. */
+    topics: string[];
+}
+
+const { community, accounts = [], topics } = Astro.props;
+---
+
+<form method="POST" action="/api/communities" class="space-y-3 mt-4">
+    <input type="hidden" name="_action" value={community ? 'update' : 'create'} />
+    <label class="block text-xs text-gray-500">
+        Id
+        <input
+            name="id"
+            value={community?.id}
+            readonly={!!community}
+            required
+            pattern="[a-z0-9]+(-[a-z0-9]+)*"
+            class:list={['input w-full', community && 'bg-gray-100']}
+        />
+        <span class="text-gray-400">
+            {community ? 'Other sites store it, so it can’t change.' : 'Lowercase letters, numbers and dashes. It can’t change later.'}
+        </span>
+    </label>
+    <label class="block text-xs text-gray-500">
+        Name
+        <input name="name" value={community?.name} required class="input w-full" />
+    </label>
+    <label class="block text-xs text-gray-500">
+        Description
+        <textarea name="description" rows="2" class="input w-full">{community?.description}</textarea>
+    </label>
+    <label class="block text-xs text-gray-500">
+        Topics, separated by commas
+        <input name="topics" value={community?.topics.join(', ')} class="input w-full" />
+        <span class="text-gray-400">In use: {topics.join(', ')}</span>
+    </label>
+    <label class="block text-xs text-gray-500">
+        Link
+        <input name="link" type="url" value={community?.link} class="input w-full" />
+    </label>
+    <input type="hidden" name="shown_account_ids" value={accounts.map(({ account_id }) => account_id).join(' ')} />
+    <label class="block text-xs text-gray-500">
+        Account ids, one per line
+        <textarea name="account_ids" rows={Math.max(2, accounts.length)} class="input w-full font-mono"
+            >{accounts.map(({ account_id }) => account_id).join('\n')}</textarea
+        >
+        <span class="text-gray-400">
+            {accounts.map(({ name, type }) => `${name} (${type})`).join(', ') || 'Find them under Organizations.'}
+        </span>
+    </label>
+    <label class="block text-xs text-gray-500">
+        Account id prefixes
+        <input
+            name="account_prefixes"
+            value={community?.account_prefixes.join(', ')}
+            class="input w-full font-mono"
+        />
+        <span class="text-gray-400">
+            Accounts that start with one of these join by themselves, such as a new campus group.
+        </span>
+    </label>
+    <button type="submit" class="btn-primary">{community ? 'Save changes' : 'Add community'}</button>
+</form>

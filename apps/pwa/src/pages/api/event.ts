@@ -1,19 +1,7 @@
 import type { APIRoute } from 'astro';
 import { supabase } from '../../lib/supabase';
 import type { EventFromDB } from '../../types/database';
-
-// Cebu events are Asia/Manila (+08:00, no DST)
-const MANILA_OFFSET_SECONDS = 8 * 60 * 60;
-
-function toManilaIso(isoString: string | null | undefined): string | null {
-    if (!isoString) return null;
-    // Parse the ISO timestamp and add Manila offset
-    const date = new Date(isoString);
-    const epochSeconds = Math.floor(date.getTime() / 1000);
-    return new Date((epochSeconds + MANILA_OFFSET_SECONDS) * 1000)
-        .toISOString()
-        .replace('.000Z', '+08:00');
-}
+import { toManilaIso } from '../../utils/date';
 
 // Single event lookup endpoint for WebMCP get_event tool
 // Same visibility as the events RLS policy, the detail page and the Typesense
