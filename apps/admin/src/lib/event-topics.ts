@@ -26,21 +26,40 @@ export function topicChanges(shown: number[], picked: string[], current: TopicRo
     };
 }
 
+export interface Approval {
+    event_id: number;
+    title: string;
+}
+
+const visible = (title: string) => title.replace(/\s+/g, ' ').trim();
+
 /**
- * The same for the "OK to email without a topic" boxes: `ticked` is their event ids, `picked` the ticked
- * topics, and `current` the events approved before. An event that has a topic needs no approval, so it
- * loses it: taking the topic away later must not leave an old approval behind.
+ * The same for the "OK to email without a topic" boxes. `shown` has each event's title as the form
+ * showed it, because that is what the person approved, even if an import changed it since. `ticked` is the
+ * ticked event ids, `outdated` those listed as "title changed", `picked` the ticked topics, and `current`
+ * the approvals there are.
+ *
+ * An outdated approval that stays unticked is kept: it lets nothing through, and the page needs it to say
+ * why it asks again. An event that has a topic needs no approval, so it loses it: taking the topic away
+ * later must not leave an old approval behind.
  */
 export function approvalChanges(
-    shown: number[],
+    shown: Approval[],
     ticked: string[],
+    outdated: string[],
     picked: string[],
-    current: number[],
-): { add: number[]; remove: number[] } {
-    const withTopic = new Set(topicChanges(shown, picked, []).add.map((row) => row.event_id));
-    const wanted = new Set(shown.filter((id) => ticked.includes(String(id)) && !withTopic.has(id)));
+    current: Approval[],
+): { add: Approval[]; remove: number[] } {
+    const ids = shown.map((event) => event.event_id);
+    const withTopic = new Set(topicChanges(ids, picked, []).add.map((row) => row.event_id));
+    const wanted = shown.filter(({ event_id }) => ticked.includes(String(event_id)) && !withTopic.has(event_id));
+    const had = new Map(current.map((row) => [row.event_id, visible(row.title)]));
+    const keep = (id: number) =>
+        wanted.some((event) => event.event_id === id) || (outdated.includes(String(id)) && !withTopic.has(id));
     return {
-        add: [...wanted].filter((id) => !current.includes(id)),
-        remove: current.filter((id) => shown.includes(id) && !wanted.has(id)),
+        add: wanted
+            .map(({ event_id, title }) => ({ event_id, title: visible(title) }))
+            .filter(({ event_id, title }) => title !== '' && had.get(event_id) !== title),
+        remove: [...had.keys()].filter((id) => ids.includes(id) && !keep(id)),
     };
 }

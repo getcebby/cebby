@@ -65,6 +65,7 @@ describe('a run', () => {
             deps: {
                 rpc: (name: string, args: any) => {
                     if (name.includes('claim')) return Promise.resolve(batches.shift() ?? []);
+                    if (name === 'event_alert_may_send') return Promise.resolve(true);
                     finished.push(args);
                     return Promise.resolve(null);
                 },
@@ -108,15 +109,36 @@ describe('a run', () => {
         const result = await runEventAlerts('last_minute', {
             rpc: (name: string, args: any) => {
                 calls.push([name, args.p_kind ?? args.p_digest_id]);
-                return Promise.resolve(name.includes('claim') ? batch.shift() ?? [] : null);
+                return Promise.resolve(name.includes('claim') ? batch.shift() ?? [] : name === 'event_alert_may_send' ? true : null);
             },
             send: () => Promise.resolve({ outcome: 'sent', providerId: 'p' }),
             siteUrl: 'https://x.test', unsubscribeUrl: 'https://fn.test/u', pause: () => Promise.resolve(),
         });
         expect(result).toMatchObject({ sent: 1 });
         expect(calls).toEqual([
-            ['event_alert_claim_digests', 'last_minute'], ['event_alert_finish_digest', REF], ['event_alert_claim_digests', 'last_minute'],
+            ['event_alert_claim_digests', 'last_minute'], ['event_alert_may_send', REF], ['event_alert_finish_digest', REF], ['event_alert_claim_digests', 'last_minute'],
         ]);
+    });
+    it('asks the database right before each digest, and leaves out what it refuses', async () => {
+        const row = (n: number) => ({ digest_id: `d${n}`, email: `v${n}@example.com`, week_start: '2027-01-04', events: [event], manage_token: 'm', unsubscribe_token: 'u' });
+        for (const answer of [false, null]) {
+            const steps: string[] = [];
+            const batches = [[row(1), row(2)]];
+            const result = await runEventAlerts('digests', {
+                rpc: (name: string, args: any) => {
+                    if (name.includes('claim')) return Promise.resolve(batches.shift() ?? []);
+                    steps.push(`${name.replace('event_alert_', '')} ${args.p_digest_id}`);
+                    return Promise.resolve(args.p_digest_id === 'd1' ? answer : true);
+                },
+                send: ({ ref }: any) => {
+                    steps.push(`send ${ref}`);
+                    return Promise.resolve({ outcome: 'sent', providerId: 'p' });
+                },
+                siteUrl: 'https://x.test', unsubscribeUrl: 'https://fn.test/u', pause: () => Promise.resolve(),
+            });
+            expect(steps).toEqual(['may_send d1', 'may_send d2', 'send d2', 'finish_digest d2']);
+            expect(result).toMatchObject({ sent: 1, failed: 0 });
+        }
     });
     it('gives mail apps a one-click unsubscribe', async () => {
         let sent: any;

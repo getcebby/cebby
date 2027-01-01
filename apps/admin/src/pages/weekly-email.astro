@@ -19,12 +19,16 @@ interface Metrics {
     topics: { name: string; subscribers: number }[];
     weeks: { week_start: string; sent: number; nothing_new: number; failed: number; unsettled: number; last_error: string | null }[];
 }
+interface Approval {
+    title: string;
+    title_changed: boolean;
+}
 interface EventRow {
     id: number;
     name: string;
     start_time: string;
     event_tags: { tag_id: number; source: string }[];
-    event_alert_approved_events: { event_id: number } | { event_id: number }[] | null;
+    event_alert_approved_events: Approval | Approval[] | null;
 }
 
 const LIMIT = 150;
@@ -33,7 +37,7 @@ const [metricsResult, topicsResult, eventsResult] = await Promise.all([
     supabase.from('tags').select('id, name').eq('kind', 'topic').eq('is_canonical', true).order('name'),
     supabase
         .from('events')
-        .select('id, name, start_time, event_tags(tag_id, source), event_alert_approved_events(event_id)')
+        .select('id, name, start_time, event_tags(tag_id, source), event_alert_approved_events(title, title_changed)')
         .eq('status', 'published')
         .gt('start_time', new Date().toISOString())
         .order('start_time')
@@ -48,7 +52,10 @@ const topicIds = new Set(topics.map((topic) => topic.id));
 const set = (event: EventRow, tagId: number) => event.event_tags.some((t) => t.tag_id === tagId && t.source === 'manual');
 const hasTopic = (event: EventRow) => event.event_tags.some((t) => t.source === 'manual' && topicIds.has(t.tag_id));
 const withoutTopic = events.filter((event) => !hasTopic(event));
-const isApproved = (event: EventRow) => [event.event_alert_approved_events].flat().some(Boolean);
+const approval = (event: EventRow) => [event.event_alert_approved_events].flat()[0] ?? null;
+const isApproved = (event: EventRow) => approval(event)?.title_changed === false;
+/** The title that was approved, when the event has another one now. */
+const approvedTitle = (event: EventRow) => (!hasTopic(event) && approval(event)?.title_changed ? approval(event)!.title : null);
 const held = withoutTopic.filter((event) => !isApproved(event));
 const urgent = held.filter((event) => Date.parse(event.start_time) < Date.now() + 4 * 86_400_000).length;
 
@@ -140,8 +147,8 @@ const flashMessage = Astro.url.searchParams.get('msg');
 
     <h2 class="text-lg font-bold">Topics of upcoming events</h2>
     <p class="mt-1 mb-4 text-sm text-gray-500">
-        Give an event a topic, or tick "OK to email without a topic". An event with neither is never emailed. One that is OK
-        without a topic reaches people who picked all tech events{metrics?.last_minute.untagged && ', and everyone who wants last-minute emails'}.
+        Give an event a topic, or tick "OK to email without a topic". An event with neither is never emailed. If its title
+        changes, it needs your OK again. One that is OK without a topic reaches people who picked all tech events{metrics?.last_minute.untagged && ', and everyone who wants last-minute emails'}.
         {` ${held.length} of ${events.length} have neither.`}
         {urgent > 0 && ` ${urgent} of those start within four days.`}
         {events.length === LIMIT && ` This lists the next ${LIMIT}.`}
@@ -155,6 +162,8 @@ const flashMessage = Astro.url.searchParams.get('msg');
                             <tr class="border-b border-gray-100 align-top">
                                 <td class="py-3 pr-6">
                                     <input type="hidden" name="event_id" value={event.id} />
+                                    <input type="hidden" name="title" value={event.name} />
+                                    {approvedTitle(event) !== null && <input type="hidden" name="outdated" value={event.id} />}
                                     <a href={`/events/${event.id}`} class="font-semibold hover:underline">
                                         {event.name}
                                     </a>
@@ -178,6 +187,12 @@ const flashMessage = Astro.url.searchParams.get('msg');
                                         <input type="checkbox" name="approve" value={event.id} checked={!hasTopic(event) && isApproved(event)} />
                                         OK to email without a topic
                                     </label>
+                                    {approvedTitle(event) !== null && (
+                                        <p class="mt-1 text-xs text-rose-800">
+                                            The title changed since you approved it, so it won't be emailed. It was "{approvedTitle(event)}". Tick the box to
+                                            approve the new title.
+                                        </p>
+                                    )}
                                 </td>
                             </tr>
                         ))}

@@ -9,6 +9,7 @@
 -- An event no person has given a topic is never emailed unless a person approves it
 -- (event_alert_approved_events, a tick box on the admin's weekly email page). That
 -- holds for both emails. A topic the import guessed is not a topic a person gave.
+-- The approval is for the title it had: when the title changes, it needs a new one.
 --
 -- Last-minute email (last_minute): only for people who tick the box. Tuesday to Sunday at 9:00 AM Manila time
 -- (Monday has the weekly email), one email with the events that start in the next
@@ -45,6 +46,8 @@ COMMENT ON COLUMN public.event_alert_digests.week_start IS 'Weekly: the Monday. 
 
 CREATE TABLE public.event_alert_approved_events (
     event_id     bigint       PRIMARY KEY REFERENCES public.events (id) ON DELETE CASCADE,
+    -- As the person saw it. The approval holds only while the event still has this title.
+    title        text         NOT NULL,
     approved_at  timestamptz  NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE public.event_alert_approved_events IS
@@ -52,6 +55,28 @@ COMMENT ON TABLE public.event_alert_approved_events IS
 ALTER TABLE public.event_alert_approved_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.event_alert_approved_events FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.event_alert_approved_events TO service_role;
+
+/* A title as people see it: spaces around it, double spaces and line breaks don't count. */
+CREATE FUNCTION public.event_alert_visible_title(p_title text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+    SELECT btrim(regexp_replace(normalize(p_title), '[[:space:]\u00a0]+', ' ', 'g'))
+$$;
+
+/* Whether p_title may be emailed for an event with no topic: it is the title it has now, and the one approved. */
+CREATE FUNCTION public.event_alert_is_approved(p_event_id bigint, p_title text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.event_alert_approved_events a JOIN public.events e ON e.id = a.event_id
+        WHERE a.event_id = p_event_id
+          AND public.event_alert_visible_title(a.title) = public.event_alert_visible_title(e.name)
+          AND public.event_alert_visible_title(p_title) = public.event_alert_visible_title(e.name))
+$$;
+
+/* For the admin, which reads it like a column of the table. */
+CREATE FUNCTION public.title_changed(p_approval public.event_alert_approved_events)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT NOT public.event_alert_is_approved(p_approval.event_id, p_approval.title)
+$$;
 
 DROP FUNCTION public.event_alert_subscribe(text, bigint[], text, text);
 DROP FUNCTION public.event_alert_set_topics(text, bigint[]);
@@ -209,7 +234,7 @@ END $$;
  *   * p_before: only events that start before then.
  *   * p_all: events on any topic, and approved events with none.
  *   * p_untagged: also approved events with no topic.
- *   * An event no person has given a topic needs a person's approval, always.
+ *   * An event no person has given a topic needs a person's approval of its current title, always.
  *   * Not an event in an email that may have gone out, so one without a clear
  *     answer isn't repeated in the next day's email.
  */
@@ -237,7 +262,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
           AND e.start_time > p_now AND e.start_time < p_before
           AND CASE WHEN given.topics > 0 THEN p_all OR given.wanted > 0
                    ELSE (p_all OR p_untagged)
-                        AND EXISTS (SELECT 1 FROM public.event_alert_approved_events ok WHERE ok.event_id = e.id) END
+                        AND public.event_alert_is_approved(e.id, e.name) END
           AND NOT EXISTS (
               SELECT 1 FROM (
                   SELECT d.event_id FROM public.event_alert_delivered_events d WHERE d.subscription_id = p_subscription_id
@@ -389,6 +414,37 @@ BEGIN
         unsubscribe_token := public.event_alert_new_token(rec.id, 'unsubscribe', digest_id, interval '1 year');
         RETURN NEXT;
     END LOOP;
+END $$;
+
+/*
+ * Asked right before each digest is sent, because minutes can pass after it was claimed.
+ * False when it holds an event with no topic whose title is no longer approved. Then it
+ * goes back to be picked again without that event. If an earlier try may have gone out,
+ * its content can't change any more, so it is given up instead.
+ */
+CREATE FUNCTION public.event_alert_may_send(p_digest_id uuid)
+RETURNS boolean LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+    d public.event_alert_digests;
+BEGIN
+    SELECT * INTO d FROM public.event_alert_digests WHERE id = p_digest_id AND status = 'sending' FOR UPDATE;
+    IF NOT FOUND THEN RETURN false; END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(d.events) item
+        LEFT JOIN public.events e ON e.id = (item ->> 'id')::bigint
+        WHERE NOT public.event_alert_is_approved((item ->> 'id')::bigint, item ->> 'name')
+          AND CASE WHEN e.id IS NULL THEN item -> 'topics' = '[]'
+                   ELSE NOT EXISTS (
+                       SELECT 1 FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
+                       WHERE et.event_id = e.id AND et.source = 'manual' AND t.kind = 'topic' AND t.is_canonical) END
+    ) THEN RETURN true; END IF;
+
+    UPDATE public.event_alert_digests
+    SET status = CASE WHEN d.maybe_sent THEN 'failed' ELSE 'retry' END,
+        attempts = d.attempts - CASE WHEN d.maybe_sent THEN 0 ELSE 1 END,
+        next_attempt_at = now(), last_error = 'An event in it needs approval again'
+    WHERE id = d.id;
+    RETURN false;
 END $$;
 
 CREATE FUNCTION public.event_alert_claim_confirmations(p_limit int)

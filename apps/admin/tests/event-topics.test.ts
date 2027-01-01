@@ -18,13 +18,24 @@ describe('topicChanges', () => {
 });
 
 describe('approvalChanges', () => {
+    const is = (event_id: number, title = `Event ${event_id}`) => ({ event_id, title });
+
     it('approves what was ticked, takes back what was unticked, and leaves the rest', () => {
-        expect(approvalChanges([1, 2, 3], ['2', '3'], [], [1, 3, 8])).toEqual({ add: [2], remove: [1] });
+        expect(approvalChanges([is(1), is(2), is(3)], ['2', '3'], [], [], [is(1), is(3), is(8)])).toEqual({ add: [is(2)], remove: [1] });
     });
     it('approves nothing the form did not show', () => {
-        expect(approvalChanges([1], ['9', 'x', ''], [], [])).toEqual({ add: [], remove: [] });
+        expect(approvalChanges([is(1)], ['9', 'x', ''], [], [], [])).toEqual({ add: [], remove: [] });
     });
     it('drops the approval of an event that has a topic', () => {
-        expect(approvalChanges([1, 2], ['1', '2'], ['1:5', '2:5'], [1])).toEqual({ add: [], remove: [1] });
+        expect(approvalChanges([is(1), is(2)], ['1', '2'], ['1'], ['1:5', '2:5'], [is(1)])).toEqual({ add: [], remove: [1] });
+    });
+    it('approves the title that was on the form, in place of the old one', () => {
+        expect(approvalChanges([is(1, 'New')], ['1'], ['1'], [], [is(1, 'Old')])).toEqual({ add: [is(1, 'New')], remove: [] });
+    });
+    it('keeps an outdated approval that stays unticked, so the page can still say why it asks', () => {
+        expect(approvalChanges([is(1, 'New')], [], ['1'], [], [is(1, 'Old')])).toEqual({ add: [], remove: [] });
+    });
+    it('sees no change in spaces, and approves no empty title', () => {
+        expect(approvalChanges([is(1, ' Event\r\n 1 '), is(2, ' ')], ['1', '2'], [], [], [is(1)])).toEqual({ add: [], remove: [] });
     });
 });

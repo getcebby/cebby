@@ -88,6 +88,8 @@ export async function runEventAlerts(action: Action, deps: RunDeps): Promise<Run
         let stop: { error: string; waitMinutes: number } | null = null;
         for (const job of jobs) {
             if (!stop && now() >= deadline) stop = { error: 'out of time', waitMinutes: 0 };
+            // An event's approval may have ended since it was claimed. The database has already put it back.
+            if (!stop && action !== 'confirmations' && (await deps.rpc('event_alert_may_send', { p_digest_id: job.ref })) !== true) continue;
             const outcome: Outcome = stop
                 ? { outcome: 'deferred', ...stop, stop: true }
                 : await deps.send({ to: job.to, ref: job.ref, headers: job.headers, ...job.content });

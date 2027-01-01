@@ -1,7 +1,7 @@
 -- The last-minute email (who gets it, which events, how often, and never twice) and all tech events.
 -- Everything rolls back, as in event_alerts_test.sql. 4 January 2027 is a Monday.
 BEGIN;
-SELECT plan(57);
+SELECT plan(80);
 
 UPDATE public.event_alert_settings SET functions_url = 'http://127.0.0.1:9', mode = 'live', confirmations_per_day = 1000;
 DELETE FROM public.event_alert_subscriptions;
@@ -47,7 +47,8 @@ BEGIN
     UPDATE public.event_alert_subscriptions SET last_minute = true WHERE email = p_email;
 END $$;
 CREATE FUNCTION pg_temp.approve(p_name text) RETURNS void LANGUAGE sql AS $$
-    INSERT INTO public.event_alert_approved_events (event_id) SELECT id FROM public.events WHERE name = p_name $$;
+    INSERT INTO public.event_alert_approved_events (event_id, title) SELECT id, name FROM public.events WHERE name = p_name
+    ON CONFLICT (event_id) DO UPDATE SET title = EXCLUDED.title $$;
 -- One run at a moment: who gets what. Everything claimed is reported as sent.
 CREATE FUNCTION pg_temp.run(p_now timestamptz, p_kind text DEFAULT 'last_minute') RETURNS text[] LANGUAGE plpgsql AS $$
 DECLARE r record; got text[] := '{}';
@@ -185,6 +186,73 @@ UPDATE m SET t = public.event_alert_new_token(pg_temp.sub('fe@example.com'), 'ma
 SELECT is(public.event_alert_set_topics((SELECT t FROM m), ARRAY[pg_temp.tag('ai')], NULL, true) ->> 'state', 'saved', 'and it can be turned on again');
 SELECT is((SELECT all_events::text || count(st.tag_id) FROM public.event_alert_subscriptions s LEFT JOIN public.event_alert_subscription_tags st ON st.subscription_id = s.id
            WHERE email = 'fe@example.com' GROUP BY all_events), 'true0', 'which replaces the topics');
+-- ---- an approval is for a title ----
+DELETE FROM public.events;
+DELETE FROM public.event_alert_subscriptions;
+SELECT pg_temp.join_list('hal@example.com', '{web3}');
+UPDATE public.event_alert_subscriptions SET all_events = true, last_minute = true;
+CREATE FUNCTION pg_temp.hal(p_late boolean DEFAULT false) RETURNS text[] LANGUAGE sql AS $$
+    SELECT pg_temp.names(public.event_alert_matches(pg_temp.sub('hal@example.com'), '{}', '2027-02-08 09:00+08', p_all => NOT p_late, p_untagged => p_late)) $$;
+CREATE FUNCTION pg_temp.rename(p_from text, p_to text) RETURNS void LANGUAGE sql AS $$ UPDATE public.events SET name = p_to WHERE name = p_from $$;
+CREATE TEMP TABLE h (digest_id uuid, events jsonb);
+CREATE FUNCTION pg_temp.claim(p_now timestamptz, p_kind text) RETURNS text[] LANGUAGE sql AS $$
+    TRUNCATE h; INSERT INTO h SELECT c.digest_id, c.events FROM public.event_alert_claim_digests(10, p_now, p_kind) c;
+    SELECT pg_temp.names((SELECT events FROM h)) $$;
+CREATE FUNCTION pg_temp.state() RETURNS text LANGUAGE sql AS $$
+    SELECT status || ' ' || attempts FROM public.event_alert_digests WHERE id = (SELECT digest_id FROM h) $$;
+SELECT pg_temp.event('Meetup', '2027-02-10 18:00+08', '{}');
+SELECT pg_temp.event('Topic', '2027-02-11 08:00+08', '{web3}');
+SELECT pg_temp.approve('Meetup');
+SELECT pg_temp.rename('Meetup', E'  Meetup\n');
+SELECT is(pg_temp.hal(), ARRAY[E'  Meetup\n', 'Topic'], 'spaces around a title change nothing');
+SELECT is((SELECT a.title_changed FROM public.event_alert_approved_events a), false, 'and the admin is told so');
+SELECT pg_temp.rename(E'  Meetup\n', 'Meetup at noon');
+SELECT is(pg_temp.hal(), '{Topic}', 'a new title needs a new approval, for all tech events');
+SELECT is(pg_temp.hal(true), '{}', 'and for last-minute emails');
+SELECT is((SELECT a.title_changed FROM public.event_alert_approved_events a), true, 'the admin can say why');
+SELECT pg_temp.rename('Meetup at noon', 'meetup');
+SELECT is(pg_temp.hal(), '{Topic}', 'another capital letter is a new title too');
+SELECT pg_temp.approve('meetup');
+SELECT is(pg_temp.hal(), '{meetup,Topic}', 'approving the new title lets it in');
+SELECT pg_temp.rename('Topic', 'Topic, renamed');
+SELECT is(pg_temp.hal(), '{meetup,"Topic, renamed"}', 'an event with a topic is not held back by a new title');
+
+-- The title changes after the email was put together.
+SELECT is(pg_temp.claim('2027-02-08 09:00+08', 'weekly'), '{meetup,"Topic, renamed"}', 'a weekly email is claimed');
+SELECT is(public.event_alert_may_send((SELECT digest_id FROM h)), true, 'and may be sent as it is');
+SELECT pg_temp.rename('Topic, renamed', 'Topic');
+SELECT is(public.event_alert_may_send((SELECT digest_id FROM h)), true, 'also when an event with a topic is renamed');
+SELECT pg_temp.rename('meetup', 'Changed');
+SELECT is(public.event_alert_may_send((SELECT digest_id FROM h)), false, 'but not once the approved title has changed');
+SELECT is(pg_temp.state(), 'retry 0', 'it goes back, and no try is used up');
+UPDATE public.event_alert_digests SET next_attempt_at = '2027-02-08 09:00+08' WHERE id = (SELECT digest_id FROM h);
+SELECT is(pg_temp.claim('2027-02-08 09:05+08', 'weekly'), '{Topic}', 'to be put together again without that event');
+SELECT pg_temp.approve('Changed');
+SELECT public.event_alert_finish_digest((SELECT digest_id FROM h), 'deferred', p_wait => '0');
+UPDATE public.event_alert_digests SET next_attempt_at = '2027-02-08 09:00+08' WHERE id = (SELECT digest_id FROM h);
+SELECT is(pg_temp.claim('2027-02-08 09:10+08', 'weekly'), '{Changed,Topic}', 'a later try has it again once approved');
+SELECT pg_temp.rename('Changed', 'Third');
+SELECT pg_temp.approve('Third');
+SELECT is(public.event_alert_may_send((SELECT digest_id FROM h)), false, 'approving a newer title does not let the old one out');
+DELETE FROM public.event_alert_digests;
+
+-- No clear answer, so the content is frozen.
+SELECT is(pg_temp.claim('2027-02-09 09:00+08', 'last_minute'), '{Third,Topic}', 'a last-minute email is claimed');
+SELECT public.event_alert_finish_digest((SELECT digest_id FROM h), 'uncertain', p_wait => '0');
+UPDATE public.event_alert_digests SET next_attempt_at = '2027-02-09 09:00+08';
+SELECT pg_temp.rename('Third', 'Fourth');
+SELECT is(pg_temp.claim('2027-02-09 09:05+08', 'last_minute'), '{Third,Topic}', 'its retry has the same content');
+SELECT is(public.event_alert_may_send((SELECT digest_id FROM h)), false, 'so it is not sent again after a title changed');
+SELECT is(pg_temp.state(), 'failed 2', 'and is given up');
+DELETE FROM public.event_alert_digests;
+
+-- Merging and deleting.
+SELECT pg_temp.approve('Fourth');
+SELECT is(pg_temp.claim('2027-02-09 09:00+08', 'last_minute'), '{Fourth,Topic}', 'claimed again');
+DELETE FROM public.events WHERE name = 'Fourth';
+SELECT is(public.event_alert_may_send((SELECT digest_id FROM h)), false, 'an approved event that is gone, as after a merge, is not sent');
+SELECT throws_ok('INSERT INTO public.event_alert_approved_events (event_id) SELECT id FROM public.events', '23502', NULL, 'there is no approval without a title');
+
 SELECT is((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.event_alert_approved_events'::regclass), true, 'approvals have row security');
 SET LOCAL ROLE anon;
 SELECT throws_ok('SELECT * FROM public.event_alert_approved_events', '42501', NULL, 'a visitor cannot see approvals');
