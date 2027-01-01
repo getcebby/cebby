@@ -1,3 +1,4 @@
+import { requireInternalCall } from '@service/core/supabase/shared/internal-call.ts';
 import { resolveSyncAccount } from '@service/core/supabase/shared/sync-account.ts';
 import { lookupAccountRow } from '@service/core/supabase/shared/sync-account-db.ts';
 // Function version marker — bump to force all Deno isolates to refresh
@@ -445,6 +446,9 @@ async function processEvents(account: Account, run: FindingRun) {
 }
 
 Deno.serve(async (req) => {
+    const denied = await requireInternalCall(req);
+    if (denied) return denied;
+
     let account: Account | null = null;
     // Which finding line this account feeds (partner or watched) and whether its listing was read.
     const run: FindingRun = { line: null, pageRead: null };

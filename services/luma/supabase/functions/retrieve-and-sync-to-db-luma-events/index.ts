@@ -1,3 +1,4 @@
+import { requireInternalCall } from '@service/core/supabase/shared/internal-call.ts';
 import { resolveSyncAccount } from '@service/core/supabase/shared/sync-account.ts';
 import { lookupAccountRow } from '@service/core/supabase/shared/sync-account-db.ts';
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
@@ -141,6 +142,9 @@ async function processCalendar(account: Account, run: FindingRun) {
 }
 
 Deno.serve(async (req) => {
+    const denied = await requireInternalCall(req);
+    if (denied) return denied;
+
     let account: Account | null = null;
     // Whether this account's listing page was read, for the status page's finding line.
     const run: FindingRun = { line: null, pageRead: null };
