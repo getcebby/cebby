@@ -1,3 +1,5 @@
+import { resolveSyncAccount } from '@service/core/supabase/shared/sync-account.ts';
+import { lookupAccountRow } from '@service/core/supabase/shared/sync-account-db.ts';
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { Account, IngestEvent } from '@service/core/supabase/shared/types.ts';
 import { eventFormat } from '@service/core/supabase/shared/event-format.ts';
@@ -113,7 +115,11 @@ Deno.serve(async (req) => {
     // Whether this account's group page was read, for the status page's finding line.
     const run: FindingRun = { line: null, pageRead: null };
     try {
-        account = await req.json() as Account;
+        const resolved = await resolveSyncAccount(await req.json().catch(() => null), 'meetup', lookupAccountRow);
+        if ('error' in resolved) {
+            return Response.json({ error: resolved.error }, { status: resolved.status });
+        }
+        account = resolved.account;
         const activeAccount = account;
 
         // Await synchronously — same trade-off the Luma cron makes.

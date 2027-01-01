@@ -294,7 +294,6 @@
     - It records one row per organizer, like Meetup's handler: `bucket 'eventbrite'`, `source 'retrieve-and-sync-to-db-eventbrite-events'`, `fingerprint 'account_processed'`, `metadata {ingested, ...findingMetadata(run)}`. On a crash: `cron_account_failed` with `findingMetadata(run, {crashed:true, error})`.
     - It also records one `warning` row per failure: `fingerprint 'event_import_failed'`, `metadata {event_url}`, and **no `line` key**, so the row doesn't count toward the status line.
     - It returns `200` with `{account_id, ingested, failures: n}`.
-  - **`cron-sync-eventbrite-organizers`:** leave it. The spec leaves its removal to the builder, and nothing schedules it.
 
 - [ ] **Step 4: Run the tests and typecheck**
   Run: the Eventbrite test command, then `cd services/eventbrite && deno check --import-map=supabase/functions/import_map.json supabase/functions/eventbrite-scraper/index.ts supabase/functions/retrieve-and-sync-to-db-eventbrite-events/index.ts`.

@@ -43,9 +43,9 @@ Three reasons:
 │  Supabase v2 project (Singapore — ap-southeast-1)                │
 │  • events, accounts, organizations, event_organizers,            │
 │    event_source_links, tags, venues, event_slugs, ...            │
-│  • Edge Functions: cron-sync-luma-calendars, luma-scraper,       │
+│  • Edge Functions: luma-scraper,                               │
 │    retrieve-and-sync-to-db-luma-events,                          │
-│    cron-sync-facebook-accounts, fb-scraper,                      │
+│    fb-scraper,                                                │
 │    retrieve-and-sync-to-db-events                                │
 │  • pg_cron: every 6h fans out per-account HTTP calls via pg_net  │
 │  • app_secrets: holds internal_fn_jwt for cron auth              │
