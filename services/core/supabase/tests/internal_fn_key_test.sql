@@ -1,7 +1,7 @@
 BEGIN;
 SELECT plan(17);
 
--- 1-4. The key.
+-- The key.
 SELECT is((SELECT count(*) FROM public.app_secrets WHERE name = 'internal_fn_key'), 1::bigint, 'the key exists');
 SELECT ok((SELECT value ~ '^[0-9a-f]{64}$' FROM public.app_secrets WHERE name = 'internal_fn_key'),
     'it is 64 random hex characters');
@@ -19,7 +19,7 @@ SELECT is(private.internal_fn_headers(),
 SELECT is(private.internal_fn_headers() -> 'x-cebby-internal-key', to_jsonb(repeat('a', 64)),
     'the key header carries the current key');
 
--- 15-17. The fan-out sends them, with the same body as before.
+-- The fan-out sends them, with the same body as before.
 INSERT INTO public.accounts (account_id, name, type, kind, is_active, discovery_path)
 VALUES ('t-key-luma', 'Key test', 'luma', 'luma_calendar', true, 'keytest');
 DELETE FROM net.http_request_queue;
@@ -31,7 +31,7 @@ SELECT ok((SELECT bool_or(convert_from(body, 'UTF8')::jsonb ->> 'discovery_path'
            FROM net.http_request_queue WHERE url = 'http://127.0.0.1:1/fanout'),
     'and still posts the whole accounts row, for the functions deployed before this change');
 
--- 18-19. The search trigger sends them.
+-- The search trigger sends them.
 DELETE FROM net.http_request_queue;
 INSERT INTO public.events (id, name, start_time) VALUES (9000000000777, 'key test event', now());
 SELECT is((SELECT count(*) FROM net.http_request_queue WHERE url LIKE '%/functions/v1/sync-event'), 1::bigint,
@@ -39,7 +39,7 @@ SELECT is((SELECT count(*) FROM net.http_request_queue WHERE url LIKE '%/functio
 SELECT is((SELECT headers -> 'x-cebby-internal-key' FROM net.http_request_queue WHERE url LIKE '%/functions/v1/sync-event'),
     to_jsonb(repeat('a', 64)), 'with the key');
 
--- 20-22. The link checks build theirs the same way (inspected, not called).
+-- The link checks build theirs the same way (inspected, not called).
 SELECT ok(pg_get_functiondef('private.run_link_checks()'::regprocedure) LIKE '%private.internal_fn_headers()%',
     'the link checks use the shared headers');
 SELECT ok(pg_get_functiondef('private.run_link_checks()'::regprocedure) NOT LIKE '%''Authorization''%',

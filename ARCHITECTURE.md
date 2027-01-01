@@ -444,4 +444,4 @@ Per `.impeccable.md` and historical decisions:
 | Change deploy behavior | `.github/workflows/deploy-services.yml` |
 | Update search indexing | `.github/workflows/sync-typesense.yml` + `apps/pwa/src/lib/typesense.ts` |
 
-Internal import callers send `x-cebby-internal-key` from `app_secrets.internal_fn_key`; database senders use `private.internal_fn_headers()`. Migration `20261225020000` creates the key. Release 1 only prepares senders; receiving functions do not enforce it yet. Update local admin checkouts before release 2.
+Internal import callers send `x-cebby-internal-key` from `app_secrets.internal_fn_key`; database senders use `private.internal_fn_headers()`. Migration `20261224036500` creates the key. Release 1 only prepares senders; receiving functions do not enforce it yet. Update local admin checkouts before release 2.
