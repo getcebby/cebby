@@ -67,6 +67,17 @@ if (secretErr || !secretRow) {
 }
 const fnJwt = (secretRow as { value: string }).value;
 
+const { data: keyRow, error: keyErr } = await supabase
+    .from('app_secrets')
+    .select('value')
+    .eq('name', 'internal_fn_key')
+    .maybeSingle();
+if (keyErr || !keyRow?.value) {
+    console.error(`Could not read app_secrets.internal_fn_key: ${keyErr?.message ?? "missing key"}`);
+    Deno.exit(1);
+}
+const internalKeyHeader = { 'x-cebby-internal-key': keyRow.value };
+
 console.log(`Invoking retrieve-and-sync-to-db-events ...`);
 const start = Date.now();
 const res = await fetch(`${URL_V2}/functions/v1/retrieve-and-sync-to-db-events`, {
@@ -74,6 +85,7 @@ const res = await fetch(`${URL_V2}/functions/v1/retrieve-and-sync-to-db-events`,
     headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${fnJwt}`,
+        ...internalKeyHeader,
     },
     body: JSON.stringify(account),
 });
