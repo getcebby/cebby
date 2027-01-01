@@ -47,6 +47,8 @@ export interface LumaEvent {
     city: string | null;
     region: string | null;
     country: string | null;
+    /** What the event itself says about its place, with nothing borrowed from the calendar. */
+    own_place: { city: string | null; region: string | null; country: string | null };
     /**
      * The "Presented by" attribution list. May be empty for hosted-only Luma
      * events where Luma exposes a Hosted By section but no Presented by entity.
@@ -71,4 +73,6 @@ export interface LumaAccountDetails {
     path?: string;
     /** Optional human label, used in logs. */
     label?: string;
+    /** Import only this account's in-person events in Cebu: no online ones, none without a place. */
+    cebu_in_person_only?: boolean;
 }

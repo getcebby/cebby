@@ -1,4 +1,7 @@
 /** When an event runs, in words, always in Manila time. */
+import { endsAt } from './event-row';
+import { dayNumber } from './sky';
+
 const zone = { timeZone: 'Asia/Manila' } as const;
 const day = new Intl.DateTimeFormat('en-US', { ...zone, weekday: 'long', month: 'long', day: 'numeric' });
 const time = new Intl.DateTimeFormat('en-US', { ...zone, hour: 'numeric', minute: '2-digit' });
@@ -42,4 +45,30 @@ export function liveParts(start: string, end?: string | null): [string, string?]
     const last = ending(start, end);
     if (!last) return ['Happening now'];
     return ['Happening now,', `until ${last.oneSitting ? at(last.to) : `${day.format(last.to)}, ${at(last.to)}`}`];
+}
+
+export type EventState = 'live' | 'today' | 'later' | 'over';
+
+/** Whether an event is on, still to come today in Cebu, on another day, or over. */
+export function eventState(start: string, end: string | null | undefined, now: number): EventState {
+    const from = Date.parse(start);
+    if (now > endsAt({ start_time: start, end_time: end })) return 'over';
+    if (now >= from) return 'live';
+    return dayNumber(from) === dayNumber(now) ? 'today' : 'later';
+}
+
+export interface WhenNow {
+    state: EventState;
+    tag: string | null;
+    words: string[];
+}
+
+/** The homepage's line for when an event is: a tag if it is today, and the rest in pieces that don't break. */
+export function whenNow(start: string, end: string | null | undefined, now: number): WhenNow {
+    const state = eventState(start, end, now);
+    if (state === 'over') return { state, tag: null, words: ['This event is over.'] };
+    if (state === 'later') return { state, tag: null, words: [...whenParts(start, end)] };
+    if (state === 'today') return { state, tag: 'Today', words: [timeParts(start, end)] };
+    const until = liveParts(start, end)[1];
+    return { state, tag: 'Happening now', words: until ? [until] : [] };
 }

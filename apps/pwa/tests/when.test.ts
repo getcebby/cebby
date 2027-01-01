@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveParts, whenParts } from '../src/lib/when';
+import { liveParts, whenNow, whenParts } from '../src/lib/when';
 
 const whenLabel = (start: string, end?: string) => whenParts(start, end).join(' ');
 const liveLabel = (start: string, end?: string) => liveParts(start, end).join(' ');
@@ -32,5 +32,27 @@ describe('when an event runs', () => {
     it('says how long a running event has left', () => {
         expect(liveLabel('2026-12-29T05:00:00Z', '2026-12-29T09:00:00Z')).toBe('Happening now, until 5:00 PM');
         expect(liveLabel('2026-12-29T05:00:00Z')).toBe('Happening now');
+    });
+});
+
+describe('when an event is, seen from now', () => {
+    const at = (now: string, start = '2026-12-29T05:00:00Z', end: string | null = '2026-12-29T09:00:00Z') =>
+        whenNow(start, end, Date.parse(now));
+
+    it('says today before it starts, on the day in Cebu', () => {
+        expect(at('2026-12-29T01:37:00Z')).toEqual({ state: 'today', tag: 'Today', words: ['1:00 to 5:00 PM'] });
+        // 11:59 PM in Cebu the night before.
+        expect(at('2026-12-28T15:59:00Z')).toMatchObject({ state: 'later', tag: null });
+        expect(at('2026-12-28T16:00:00Z')).toMatchObject({ state: 'today' });
+    });
+
+    it('says happening now from the start to the end', () => {
+        expect(at('2026-12-29T05:00:00Z')).toEqual({ state: 'live', tag: 'Happening now', words: ['until 5:00 PM'] });
+        expect(at('2026-12-29T09:00:01Z')).toMatchObject({ state: 'over', words: ['This event is over.'] });
+    });
+
+    it('gives an event without an end four hours', () => {
+        expect(at('2026-12-29T08:00:00Z', undefined, null)).toEqual({ state: 'live', tag: 'Happening now', words: [] });
+        expect(at('2026-12-29T09:30:00Z', undefined, null).state).toBe('over');
     });
 });
