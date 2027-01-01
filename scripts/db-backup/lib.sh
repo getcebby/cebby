@@ -66,7 +66,7 @@ prod_sql() { # <sql-file> [psql args...]
 # Read-only query against a database URL.
 url_sql() { # <url> <sql-file> [psql args...]
   local url="$1" file="$2"; shift 2
-  _readonly_wrap "$file" | docker run --rm -i --network host \
+  _readonly_wrap "$file" | docker run --rm -i --network "${DB_CONTAINER:+container:}${DB_CONTAINER:-host}" \
     "$PG_IMAGE" psql -X -q -At -v ON_ERROR_STOP=1 -d "$url" "$@"
 }
 
@@ -74,7 +74,7 @@ url_sql() { # <url> <sql-file> [psql args...]
 # PSQL_VERBOSITY=sqlstate prints only the error code: messages, DETAIL and CONTEXT
 # lines can all quote row data. rehearse.sh sets it, because CI logs are public.
 url_exec() { # <url>
-  docker run --rm -i --network host "$PG_IMAGE" \
+  docker run --rm -i --network "${DB_CONTAINER:+container:}${DB_CONTAINER:-host}" "$PG_IMAGE" \
     psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY="${PSQL_VERBOSITY:-default}" -d "$1"
 }
 
