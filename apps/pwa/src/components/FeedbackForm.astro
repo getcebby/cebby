@@ -61,6 +61,12 @@
                 />
             </div>
 
+            <!-- Left empty by people; automated senders that fill it are dropped (lib/feedback-guard.ts). -->
+            <div class="feedback-trap" aria-hidden="true">
+                <label for="feedback-ref">Leave this field empty</label>
+                <input type="text" id="feedback-ref" name="feedback_ref" tabindex="-1" autocomplete="off" />
+            </div>
+
             <div id="feedback-status" class="hidden" aria-live="polite"></div>
 
             <div class="flex items-center justify-end gap-2 pt-1">
@@ -89,6 +95,14 @@
 </div>
 
 <style>
+    /* Off-screen rather than display:none, which some automated senders skip. */
+    .feedback-trap {
+        position: absolute;
+        left: -10000px;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
     .feedback-modal {
         opacity: 0;
         pointer-events: none;
@@ -283,6 +297,7 @@
         const message = String(data.get('message') || '').trim();
         const email = String(data.get('email') || '').trim();
         const category = String(data.get('category') || feedbackContext.feedbackCategory || 'general');
+        const trap = String(data.get('feedback_ref') || '');
 
         submitBtn.disabled = true;
         submitLabel.textContent = 'Sending';
@@ -297,8 +312,13 @@
                     email: email || undefined,
                     category,
                     context: feedbackContext || getFeedbackContext(),
+                    feedback_ref: trap || undefined,
                 }),
             });
+            if (res.status === 429) {
+                setStatus('error', "You've sent a few already. Try again in a few minutes.");
+                return;
+            }
             if (!res.ok) throw new Error('submit-failed');
             setStatus('success', 'Thanks, we got it.');
             form.reset();
