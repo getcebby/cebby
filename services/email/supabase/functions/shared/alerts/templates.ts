@@ -105,7 +105,7 @@ const QUIET = 'color:#ffffff';
 export function confirmationEmail(input: { token: string; topics: string[]; allEvents: boolean; lastMinute: boolean; siteUrl: string }): Content {
     // After the #, so the token never reaches a server log or an analytics page view.
     const url = `${input.siteUrl}/alerts/confirm#${input.token}`;
-    const about = input.allEvents ? 'every new Cebu tech event' : `new Cebu tech events about ${list(input.topics)}`;
+    const about = input.allEvents ? 'new Cebu tech events on every topic, each checked by us first' : `new Cebu tech events about ${list(input.topics)}`;
     const late = input.lastMinute
         ? ' You also asked for a last-minute email, two a week at most, when an event is less than three days away.'
         : '';

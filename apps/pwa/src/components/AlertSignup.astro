@@ -26,7 +26,7 @@ const about = new Intl.ListFormat('en').format(names);
             selected && (
                 <p class="signup-line" data-alert-line>
                     {lead} Mondays only, {selected === 'all' ? '' : 'about '}
-                    <strong>{selected === 'all' ? 'all tech events' : about}</strong>.{' '}
+                    <strong>{selected === 'all' ? "all tech events we've checked" : about}</strong>.{' '}
                     <button type="button" class="signup-quiet" data-alert-change aria-label="Change what you get">
                         Change
                     </button>

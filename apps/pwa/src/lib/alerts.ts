@@ -8,7 +8,7 @@ import { SUPABASE_SERVICE_ROLE_KEY } from 'astro:env/server';
 import { readCappedBody, visitorKey } from './feedback-guard';
 
 /** What people agree to when they sign up. Change it when the form's wording or the privacy page's changes. */
-export const CONSENT_VERSION = '2026-12-25';
+export const CONSENT_VERSION = '2027-01-01';
 
 export interface Topic {
     id: number;

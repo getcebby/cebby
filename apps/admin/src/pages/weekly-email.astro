@@ -24,6 +24,7 @@ interface EventRow {
     name: string;
     start_time: string;
     event_tags: { tag_id: number; source: string }[];
+    event_alert_approved_events: { event_id: number } | { event_id: number }[] | null;
 }
 
 const LIMIT = 150;
@@ -32,7 +33,7 @@ const [metricsResult, topicsResult, eventsResult] = await Promise.all([
     supabase.from('tags').select('id, name').eq('kind', 'topic').eq('is_canonical', true).order('name'),
     supabase
         .from('events')
-        .select('id, name, start_time, event_tags(tag_id, source)')
+        .select('id, name, start_time, event_tags(tag_id, source), event_alert_approved_events(event_id)')
         .eq('status', 'published')
         .gt('start_time', new Date().toISOString())
         .order('start_time')
@@ -47,8 +48,9 @@ const topicIds = new Set(topics.map((topic) => topic.id));
 const set = (event: EventRow, tagId: number) => event.event_tags.some((t) => t.tag_id === tagId && t.source === 'manual');
 const hasTopic = (event: EventRow) => event.event_tags.some((t) => t.source === 'manual' && topicIds.has(t.tag_id));
 const withoutTopic = events.filter((event) => !hasTopic(event));
-const untagged = withoutTopic.length;
-const urgent = withoutTopic.filter((event) => Date.parse(event.start_time) < Date.now() + 4 * 86_400_000).length;
+const isApproved = (event: EventRow) => [event.event_alert_approved_events].flat().some(Boolean);
+const held = withoutTopic.filter((event) => !isApproved(event));
+const urgent = held.filter((event) => Date.parse(event.start_time) < Date.now() + 4 * 86_400_000).length;
 
 const MODES = {
     off: 'Off. The site shows no form, and nothing is sent.',
@@ -138,8 +140,10 @@ const flashMessage = Astro.url.searchParams.get('msg');
 
     <h2 class="text-lg font-bold">Topics of upcoming events</h2>
     <p class="mt-1 mb-4 text-sm text-gray-500">
-        An event with no topic here reaches only people who picked all tech events. {untagged} of {events.length} have none.
-        {urgent > 0 && ` ${urgent} of those start within four days${metrics?.last_minute.untagged ? ', and go to everyone who wants last-minute emails' : ''}.`}
+        Give an event a topic, or tick "OK to email without a topic". An event with neither is never emailed. One that is OK
+        without a topic reaches people who picked all tech events{metrics?.last_minute.untagged && ', and everyone who wants last-minute emails'}.
+        {` ${held.length} of ${events.length} have neither.`}
+        {urgent > 0 && ` ${urgent} of those start within four days.`}
         {events.length === LIMIT && ` This lists the next ${LIMIT}.`}
     </p>
     {
@@ -170,13 +174,17 @@ const flashMessage = Astro.url.searchParams.get('msg');
                                             </label>
                                         ))}
                                     </div>
+                                    <label class="mt-2 flex items-center gap-1.5 text-gray-500">
+                                        <input type="checkbox" name="approve" value={event.id} checked={!hasTopic(event) && isApproved(event)} />
+                                        OK to email without a topic
+                                    </label>
                                 </td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
                 <button type="submit" class="btn-primary mt-4">
-                    Save topics
+                    Save
                 </button>
             </form>
         )

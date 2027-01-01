@@ -4,8 +4,11 @@
 --
 -- Both stay off until event_alert_settings.mode is changed, like the weekly email.
 --
--- All tech events (all_events): every event, also one nobody has given a topic,
--- instead of only some topics.
+-- All tech events (all_events): events on every topic instead of only some.
+--
+-- An event no person has given a topic is never emailed unless a person approves it
+-- (event_alert_approved_events, a tick box on the admin's weekly email page). That
+-- holds for both emails. A topic the import guessed is not a topic a person gave.
 --
 -- Last-minute email (last_minute): only for people who tick the box. Tuesday to Sunday at 9:00 AM Manila time
 -- (Monday has the weekly email), one email with the events that start in the next
@@ -19,8 +22,8 @@
 ALTER TABLE public.event_alert_settings
     -- Shares the email provider's daily quota (100 on Resend's free plan) with confirmations_per_day (50).
     ADD COLUMN last_minute_per_day   int      NOT NULL DEFAULT 40 CHECK (last_minute_per_day >= 0),
-    -- With days to go, nobody may have set a topic yet. True: such an event goes to
-    -- everyone who wants last-minute emails, marked "No topic yet".
+    -- True: an approved event with no topic goes to everyone who wants last-minute
+    -- emails, marked "No topic yet". False: only to those who picked all tech events.
     ADD COLUMN last_minute_untagged  boolean  NOT NULL DEFAULT true;
 ALTER TABLE public.event_alert_subscriptions
     ADD COLUMN last_minute boolean NOT NULL DEFAULT false,
@@ -39,6 +42,16 @@ ALTER TABLE public.event_alert_digests
 COMMENT ON TABLE public.event_alert_digests IS
     'One row per subscriber per week, or per day for kind last_minute. The unique key is what makes a repeated run harmless.';
 COMMENT ON COLUMN public.event_alert_digests.week_start IS 'Weekly: the Monday. Last minute: the day itself.';
+
+CREATE TABLE public.event_alert_approved_events (
+    event_id     bigint       PRIMARY KEY REFERENCES public.events (id) ON DELETE CASCADE,
+    approved_at  timestamptz  NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE public.event_alert_approved_events IS
+    'Events a person said may be emailed although they have no topic. Not copied when events are merged.';
+ALTER TABLE public.event_alert_approved_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.event_alert_approved_events FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.event_alert_approved_events TO service_role;
 
 DROP FUNCTION public.event_alert_subscribe(text, bigint[], text, text);
 DROP FUNCTION public.event_alert_set_topics(text, bigint[]);
@@ -194,8 +207,9 @@ END $$;
 /*
  * The rules in 20261224040000_event_alerts.sql, plus:
  *   * p_before: only events that start before then.
- *   * p_untagged: also events no person has given a topic.
- *   * p_all: every event, whatever its topics.
+ *   * p_all: events on any topic, and approved events with none.
+ *   * p_untagged: also approved events with no topic.
+ *   * An event no person has given a topic needs a person's approval, always.
  *   * Not an event in an email that may have gone out, so one without a clear
  *     answer isn't repeated in the next day's email.
  */
@@ -214,15 +228,16 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
             ORDER BY (l.id = e.primary_source_link_id) DESC NULLS LAST, l.id
             LIMIT 1
         ) link
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS topics, count(*) FILTER (WHERE et.tag_id = ANY (p_tag_ids)) AS wanted
+            FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
+            WHERE et.event_id = e.id AND et.source = 'manual' AND t.kind = 'topic' AND t.is_canonical
+        ) given
         WHERE e.status = 'published'
           AND e.start_time > p_now AND e.start_time < p_before
-          AND (p_all OR EXISTS (
-              SELECT 1 FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
-              WHERE et.event_id = e.id AND et.tag_id = ANY (p_tag_ids) AND et.source = 'manual'
-                AND t.kind = 'topic' AND t.is_canonical)
-              OR (p_untagged AND NOT EXISTS (
-                  SELECT 1 FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
-                  WHERE et.event_id = e.id AND et.source = 'manual' AND t.kind = 'topic' AND t.is_canonical)))
+          AND CASE WHEN given.topics > 0 THEN p_all OR given.wanted > 0
+                   ELSE (p_all OR p_untagged)
+                        AND EXISTS (SELECT 1 FROM public.event_alert_approved_events ok WHERE ok.event_id = e.id) END
           AND NOT EXISTS (
               SELECT 1 FROM (
                   SELECT d.event_id FROM public.event_alert_delivered_events d WHERE d.subscription_id = p_subscription_id

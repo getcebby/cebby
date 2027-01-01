@@ -1,7 +1,7 @@
 -- The last-minute email (who gets it, which events, how often, and never twice) and all tech events.
 -- Everything rolls back, as in event_alerts_test.sql. 4 January 2027 is a Monday.
 BEGIN;
-SELECT plan(46);
+SELECT plan(57);
 
 UPDATE public.event_alert_settings SET functions_url = 'http://127.0.0.1:9', mode = 'live', confirmations_per_day = 1000;
 DELETE FROM public.event_alert_subscriptions;
@@ -46,6 +46,8 @@ BEGIN
     PERFORM pg_temp.join_list(p_email, p_slugs);
     UPDATE public.event_alert_subscriptions SET last_minute = true WHERE email = p_email;
 END $$;
+CREATE FUNCTION pg_temp.approve(p_name text) RETURNS void LANGUAGE sql AS $$
+    INSERT INTO public.event_alert_approved_events (event_id) SELECT id FROM public.events WHERE name = p_name $$;
 -- One run at a moment: who gets what. Everything claimed is reported as sent.
 CREATE FUNCTION pg_temp.run(p_now timestamptz, p_kind text DEFAULT 'last_minute') RETURNS text[] LANGUAGE plpgsql AS $$
 DECLARE r record; got text[] := '{}';
@@ -87,6 +89,13 @@ SELECT is(pg_temp.run('2027-01-04 09:00+08'), '{}', 'never on a Monday, the week
 SELECT is(pg_temp.run('2027-01-05 08:59+08'), '{}', 'not before nine');
 SELECT is(pg_temp.run('2027-01-05 12:00+08'), '{}', 'not after noon');
 SELECT is((SELECT count(*) FROM public.event_alert_digests), 0::bigint, 'and trying uses nothing up');
+SELECT is(pg_temp.names(public.event_alert_matches(pg_temp.sub('bea@example.com'), ARRAY[pg_temp.tag('ai')], '2027-01-05 11:00+08', '2027-01-08 09:00+08', true)),
+    '{Tonight}', 'an event no person gave a topic stays out until someone approves it');
+SELECT pg_temp.approve('No topic');
+SELECT is(pg_temp.names(public.event_alert_matches(pg_temp.sub('bea@example.com'), ARRAY[pg_temp.tag('ai')], '2027-01-05 11:00+08', '2027-01-08 09:00+08', true)),
+    '{Tonight,"No topic"}', 'one approval is for one event, and a guessed topic is not enough');
+SELECT pg_temp.approve('Guessed topic');
+SELECT pg_temp.approve('Not my topic');
 UPDATE public.event_alert_settings SET last_minute_untagged = false;
 SELECT is(pg_temp.names(public.event_alert_matches(pg_temp.sub('bea@example.com'), ARRAY[pg_temp.tag('ai')], '2027-01-05 11:00+08', '2027-01-08 09:00+08')),
     '{Tonight}', 'without the untagged setting, only events in the topics');
@@ -152,6 +161,20 @@ UPDATE public.event_alert_subscriptions SET confirmed_at = '2027-01-01';
 SELECT pg_temp.event('Tagged', '2027-02-20 18:00+08', '{web3}');
 SELECT pg_temp.event('Untagged', '2027-02-21 18:00+08', '{}');
 SELECT pg_temp.event('Hidden', '2027-02-21 18:00+08', '{ai}', 'hidden');
+SELECT pg_temp.event('Guessed', '2027-02-22 18:00+08', '{ai}', 'published', 'https://luma.com/x', 'auto');
+CREATE FUNCTION pg_temp.fe() RETURNS text[] LANGUAGE sql AS $$
+    SELECT pg_temp.names(public.event_alert_matches(pg_temp.sub('fe@example.com'), '{}', '2027-02-08 09:00+08', p_all => true)) $$;
+SELECT is(pg_temp.fe(), '{Tagged}', 'all tech events leaves out what nobody gave a topic or approved');
+SELECT pg_temp.approve('Untagged');
+SELECT is(pg_temp.fe(), '{Tagged,Untagged}', 'and lets it in once approved');
+DELETE FROM public.event_alert_approved_events;
+SELECT is(pg_temp.fe(), '{Tagged}', 'until the approval is taken back');
+SELECT pg_temp.approve('Untagged');
+SELECT pg_temp.approve('Hidden');
+SELECT is(pg_temp.fe(), '{Tagged,Untagged}', 'an approval does not publish a hidden event');
+SELECT pg_temp.event('Merged', '2027-02-23 18:00+08', '{}');
+SELECT public.event_alert_merge_event((SELECT id FROM public.events WHERE name = 'Untagged'), (SELECT id FROM public.events WHERE name = 'Merged'));
+SELECT is(pg_temp.fe(), '{Tagged,Untagged}', 'merging events does not approve the one that is kept');
 SELECT is((public.event_alert_metrics() ->> 'all_events')::int, 1, 'the admin counts them');
 SELECT pg_temp.join_list('gil@example.com', '{web3}');
 SELECT is(pg_temp.run('2027-02-08 09:00+08', 'weekly'), '{"fe: Tagged, Untagged","gil: Tagged"}', 'every event for one, only the topic for the other');
@@ -162,7 +185,12 @@ UPDATE m SET t = public.event_alert_new_token(pg_temp.sub('fe@example.com'), 'ma
 SELECT is(public.event_alert_set_topics((SELECT t FROM m), ARRAY[pg_temp.tag('ai')], NULL, true) ->> 'state', 'saved', 'and it can be turned on again');
 SELECT is((SELECT all_events::text || count(st.tag_id) FROM public.event_alert_subscriptions s LEFT JOIN public.event_alert_subscription_tags st ON st.subscription_id = s.id
            WHERE email = 'fe@example.com' GROUP BY all_events), 'true0', 'which replaces the topics');
+SELECT is((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.event_alert_approved_events'::regclass), true, 'approvals have row security');
 SET LOCAL ROLE anon;
+SELECT throws_ok('SELECT * FROM public.event_alert_approved_events', '42501', NULL, 'a visitor cannot see approvals');
+SELECT throws_ok('INSERT INTO public.event_alert_approved_events (event_id) VALUES (1)', '42501', NULL, 'or approve an event');
+SET LOCAL ROLE authenticated;
+SELECT throws_ok('INSERT INTO public.event_alert_approved_events (event_id) VALUES (1)', '42501', NULL, 'nor can someone signed in');
 SELECT throws_ok($$SELECT * FROM public.event_alert_claim_digests(10, now(), 'last_minute')$$, '42501', NULL, 'a visitor cannot claim one');
 RESET ROLE;
 

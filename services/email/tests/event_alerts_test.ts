@@ -181,7 +181,7 @@ describe('the emails', () => {
     });
     it('names all events and the last-minute email when someone asked for them', () => {
         const { html, text } = confirmationEmail({ token: 't', topics: [], allEvents: true, lastMinute: true, siteUrl: 'https://x.test' });
-        for (const part of [html, text]) expect(part).toMatch(/every new Cebu tech event(<\/strong>)?\.[^]*last-minute email, two a week at most/);
+        for (const part of [html, text]) expect(part).toMatch(/new Cebu tech events on every topic, each checked by us first(<\/strong>)?\.[^]*last-minute email, two a week at most/);
     });
     it('says why a last-minute email came, and what has no topic', () => {
         const mail = digestEmail({

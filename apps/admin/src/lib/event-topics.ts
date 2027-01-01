@@ -1,4 +1,4 @@
-/** Turns the topics form into the rows to add and the rows to remove. */
+/** Turns the topics form into what to add and what to remove. */
 export interface TopicRow {
     event_id: number;
     tag_id: number;
@@ -23,5 +23,24 @@ export function topicChanges(shown: number[], picked: string[], current: TopicRo
     return {
         add: [...wanted.values()].filter((row) => !had.has(key(row))),
         remove: current.filter((row) => onForm.has(row.event_id) && !wanted.has(key(row))),
+    };
+}
+
+/**
+ * The same for the "OK to email without a topic" boxes: `ticked` is their event ids, `picked` the ticked
+ * topics, and `current` the events approved before. An event that has a topic needs no approval, so it
+ * loses it: taking the topic away later must not leave an old approval behind.
+ */
+export function approvalChanges(
+    shown: number[],
+    ticked: string[],
+    picked: string[],
+    current: number[],
+): { add: number[]; remove: number[] } {
+    const withTopic = new Set(topicChanges(shown, picked, []).add.map((row) => row.event_id));
+    const wanted = new Set(shown.filter((id) => ticked.includes(String(id)) && !withTopic.has(id)));
+    return {
+        add: [...wanted].filter((id) => !current.includes(id)),
+        remove: current.filter((id) => shown.includes(id) && !wanted.has(id)),
     };
 }

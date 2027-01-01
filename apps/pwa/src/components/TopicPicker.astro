@@ -17,7 +17,7 @@ const { topics, legend, selected = [] } = Astro.props;
     <div>
         <label class="everything">
             <input type="checkbox" name="all_events" checked={selected === 'all'} />
-            <span>All tech events</span>
+            <span>All tech events <small>Every topic. We check each event first.</small></span>
         </label>
         {
             topics.map((topic) => (
@@ -62,6 +62,10 @@ const { topics, legend, selected = [] } = Astro.props;
     }
     .everything {
         grid-column: 1 / -1;
+    }
+    small {
+        display: block;
+        font-size: 0.875rem;
     }
     input {
         flex: none;
