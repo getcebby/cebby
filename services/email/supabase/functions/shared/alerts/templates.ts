@@ -119,7 +119,7 @@ export function confirmationEmail(input: { token: string; topics: string[]; allE
 <p style="margin:0 0 24px;font-size:17px">You asked for one email a week with <strong>${escapeHtml(about)}</strong>.</p>
 <p style="margin:0 0 20px"><a href="${escapeHtml(url)}" style="${BUTTON}">Confirm my email</a></p>
 <p style="margin:0;font-size:14px;color:#4d5678">The link works for 48 hours. The email comes on Mondays at 9:00 AM, and only when there is something new.${late}</p>`,
-            footer: `<p style="margin:0 0 8px">Didn't ask for this? Ignore it, and you won't get the weekly email.</p>
+            footer: `<p style="margin:0 0 8px">Didn't ask for this? Ignore it, and nothing changes.</p>
 <p style="margin:0"><a href="${escapeHtml(input.siteUrl)}/privacy#weekly-email" style="${QUIET}">How we handle your address</a></p>`,
         }),
         text: `Confirm your email
@@ -129,7 +129,7 @@ You asked for one email a week with ${about}. It comes on Mondays at 9:00 AM, an
 Confirm here (the link works for 48 hours):
 ${url}
 
-Didn't ask for this? Ignore it, and you won't get the weekly email.
+Didn't ask for this? Ignore it, and nothing changes.
 How we handle your address: ${input.siteUrl}/privacy#weekly-email
 `,
     };

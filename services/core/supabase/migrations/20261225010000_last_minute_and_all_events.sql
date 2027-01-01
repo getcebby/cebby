@@ -59,7 +59,7 @@ DECLARE
     sub public.event_alert_subscriptions;
     address text := lower(btrim(p_email));
     topics bigint[];
-    visitor text;
+    attempt bigint;
     token_id uuid := gen_random_uuid();
 BEGIN
     SELECT * INTO s FROM public.event_alert_settings;
@@ -78,12 +78,8 @@ BEGIN
     -- One sign-up at a time, so requests sent together can't slip past the limits.
     PERFORM pg_advisory_xact_lock(hashtext('event_alert_subscribe'));
 
-    visitor := encode(extensions.hmac(coalesce(p_ip, 'unknown'), s.token_key, 'sha256'), 'hex');
-    IF (SELECT count(*) FROM public.event_alert_signup_attempts a
-        WHERE a.ip_hash = visitor AND a.created_at > now() - interval '1 hour') >= 10 THEN
-        RETURN 'slow_down';
-    END IF;
-    INSERT INTO public.event_alert_signup_attempts (ip_hash) VALUES (visitor);
+    attempt := public.event_alert_count_signup(p_ip);
+    IF attempt IS NULL THEN RETURN 'slow_down'; END IF;
 
     IF (SELECT count(*) FROM public.event_alert_tokens t
         WHERE t.purpose = 'confirm' AND t.created_at > now() - interval '24 hours') >= s.confirmations_per_day THEN
@@ -96,17 +92,13 @@ BEGIN
 
     INSERT INTO public.event_alert_subscriptions (email) VALUES (address) ON CONFLICT (email) DO NOTHING;
     SELECT * INTO sub FROM public.event_alert_subscriptions WHERE email = address FOR UPDATE;
-    IF sub.status = 'suppressed' OR (
-        SELECT count(*) FROM public.event_alert_tokens t
-        WHERE t.subscription_id = sub.id AND t.purpose = 'confirm' AND t.created_at > now() - interval '24 hours'
-    ) >= 3 THEN
-        RETURN 'ok';
-    END IF;
+    IF NOT public.event_alert_may_confirm(sub) THEN RETURN 'ok'; END IF;
 
     INSERT INTO public.event_alert_tokens
         (id, subscription_id, purpose, token_hash, tag_ids, consent_version, last_minute, all_events, expires_at, send_status)
     VALUES (token_id, sub.id, 'confirm', public.event_alert_token_hash(public.event_alert_token_value(token_id)),
             topics, p_consent_version, coalesce(p_last_minute, false), coalesce(p_all_events, false), now() + interval '48 hours', 'queued');
+    UPDATE public.event_alert_signup_attempts SET confirm_id = token_id WHERE id = attempt;
     RETURN 'ok';
 END $$;
 

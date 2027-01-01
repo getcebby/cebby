@@ -3,8 +3,10 @@ import Layout from '../../../layouts/Layout.astro';
 import SEO from '../../../components/SEO.astro';
 
 import { jsonForScript } from '../../../lib/safe-html';
+import { isWrappedProfileId } from '../../../lib/wrapped-profile-id';
 // Get profile ID from URL params for data fetching
-const { profileId = '' } = Astro.params;
+const { profileId } = Astro.params;
+if (!isWrappedProfileId(profileId)) return new Response(null, { status: 404 });
 const fallbackName = 'Cebby Friend';
 const displayName = fallbackName;
 
@@ -391,4 +393,3 @@ const wrappedJsonLd = {
         }
     });
 </script>
-</Layout>

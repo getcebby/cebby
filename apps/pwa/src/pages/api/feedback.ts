@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { Client } from '@notionhq/client';
 import { NOTION_API_KEY, NOTION_DATABASE_ID } from 'astro:env/server';
+import { guardFeedbackRequest } from '../../lib/feedback-guard';
+import { withoutHash } from '../../lib/page-address';
 
 interface FeedbackContext {
     pageUrl?: string;
@@ -24,6 +26,9 @@ interface FeedbackPayload {
     category?: string;
     context?: FeedbackContext;
 }
+
+const sanitizeAddress = (value: unknown) =>
+    typeof value === 'string' ? sanitizeText(withoutHash(value), 1000) : undefined;
 
 const RICH_TEXT_CHUNK_LENGTH = 1800;
 
@@ -52,9 +57,9 @@ function buildFeedbackMessage(
     request: Request,
     category?: string,
 ) {
-    const requestReferer = sanitizeText(request.headers.get('referer'), 1000);
+    const requestReferer = sanitizeAddress(request.headers.get('referer'));
     const requestUserAgent = sanitizeText(request.headers.get('user-agent'), 1000);
-    const pageUrl = sanitizeText(context?.pageUrl, 1000) || requestReferer;
+    const pageUrl = sanitizeAddress(context?.pageUrl) || requestReferer;
     const lines: string[] = [];
 
     const addLine = (label: string, value: unknown, maxLength?: number) => {
@@ -64,13 +69,13 @@ function buildFeedbackMessage(
 
     addLine('Page', context?.pageTitle);
     addLine('URL', pageUrl, 1000);
-    addLine('Path', context?.pagePath, 1000);
+    addLine('Path', sanitizeAddress(context?.pagePath), 1000);
     addLine('Event', context?.eventTitle);
     addLine('Event slug', context?.eventSlug);
     addLine('Category', category || context?.feedbackCategory);
     addLine('Opened from', context?.triggerLabel);
 
-    const referrer = sanitizeText(context?.referrer, 1000) || requestReferer;
+    const referrer = sanitizeAddress(context?.referrer) || requestReferer;
     if (referrer && referrer !== pageUrl) addLine('Referrer', referrer, 1000);
 
     addLine('Viewport', context?.viewport);
@@ -86,14 +91,22 @@ function buildFeedbackMessage(
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
-    const { env } = (locals as any).runtime;
+    const runtime = (locals as any).runtime;
+
+    // Origin, size, hidden-field and rate checks come first: nothing reaches
+    // Notion until they pass.
+    const guard = await guardFeedbackRequest(request, {
+        cache: runtime?.caches?.default,
+        clientIp: request.headers.get('cf-connecting-ip'),
+    });
+    if (!guard.ok) return guard.response;
 
     const notion = new Client({
-        auth: NOTION_API_KEY || env.NOTION_API_KEY,
+        auth: NOTION_API_KEY || runtime?.env?.NOTION_API_KEY,
     });
 
     try {
-        const payload = (await request.json()) as FeedbackPayload;
+        const payload = guard.payload as FeedbackPayload;
         const message = sanitizeText(payload.message, 4000);
         const email = sanitizeText(payload.email, 254);
 

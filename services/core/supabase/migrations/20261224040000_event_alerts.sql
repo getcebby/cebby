@@ -153,12 +153,18 @@ CREATE INDEX event_alert_tokens_outbox_idx ON public.event_alert_tokens (created
 COMMENT ON COLUMN public.event_alert_tokens.token_hash IS
     'sha256 of the link''s token. The token itself is an HMAC of this row''s id, so a retry builds the same link without storing it.';
 
+-- Kept for a day or two. Addresses are only kept scrambled.
 CREATE TABLE public.event_alert_signup_attempts (
-    id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    ip_hash     text        NOT NULL,
-    created_at  timestamptz NOT NULL DEFAULT now()
+    id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ip_hash       text        NOT NULL,
+    network_hash  text        NOT NULL,
+    -- The confirmation it led to, if any.
+    confirm_id    uuid        REFERENCES public.event_alert_tokens (id) ON DELETE SET NULL,
+    created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX event_alert_signup_attempts_idx ON public.event_alert_signup_attempts (ip_hash, created_at);
+CREATE INDEX event_alert_signup_attempts_network_idx ON public.event_alert_signup_attempts (network_hash, created_at);
+CREATE INDEX event_alert_signup_attempts_confirm_idx ON public.event_alert_signup_attempts (confirm_id);
 
 DO $$
 DECLARE t text;
@@ -220,9 +226,70 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
 $$;
 
 /*
+ * Counts one sign-up, and returns its id, or null when there were too many:
+ *   * 10 an hour from one visitor;
+ *   * 5 a day from one visitor that nobody confirmed;
+ *   * 10 a day from one network that nobody confirmed, and 20 in all.
+ * Confirming gives a place back, so people who share a connection aren't held up by
+ * each other, and the day's confirmations can't all go to one place. A sign-up
+ * counts whatever became of it, so the answer says nothing about the address.
+ * p_ip: an IPv4 address, or an IPv6 /64 (the site's visitorKey). A network is an
+ * IPv4 /24 or an IPv6 /48. Call it with the sign-up lock held.
+ */
+CREATE FUNCTION public.event_alert_count_signup(p_ip text)
+RETURNS bigint LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+    key text := (SELECT s.token_key FROM public.event_alert_settings s);
+    network text := coalesce(p_ip, 'unknown');
+    visitor_hash text;
+    net_hash text;
+    hourly int;
+    visitor_waiting int;
+    network_waiting int;
+    network_total int;
+    attempt bigint;
+BEGIN
+    IF pg_input_is_valid(network, 'inet') THEN
+        network := pg_catalog.network(set_masklen(network::inet, CASE family(network::inet) WHEN 4 THEN 24 ELSE 48 END))::text;
+    END IF;
+    visitor_hash := encode(extensions.hmac(coalesce(p_ip, 'unknown'), key, 'sha256'), 'hex');
+    net_hash := encode(extensions.hmac('network ' || network, key, 'sha256'), 'hex');
+
+    SELECT count(*) FILTER (WHERE a.ip_hash = visitor_hash AND a.created_at > now() - interval '1 hour'),
+           count(*) FILTER (WHERE a.ip_hash = visitor_hash AND t.used_at IS NULL),
+           count(*) FILTER (WHERE t.used_at IS NULL),
+           count(*)
+    INTO hourly, visitor_waiting, network_waiting, network_total
+    FROM public.event_alert_signup_attempts a
+    LEFT JOIN public.event_alert_tokens t ON t.id = a.confirm_id
+    WHERE a.network_hash = net_hash AND a.created_at > now() - interval '24 hours';
+    IF hourly >= 10 OR visitor_waiting >= 5 OR network_waiting >= 10 OR network_total >= 20 THEN RETURN NULL; END IF;
+
+    INSERT INTO public.event_alert_signup_attempts (ip_hash, network_hash) VALUES (visitor_hash, net_hash)
+    RETURNING id INTO attempt;
+    RETURN attempt;
+END $$;
+
+/*
+ * Whether an address may get another confirmation now: three a day at most. Someone who
+ * already gets the email gets one at a time, so sign-ups by others don't fill their inbox:
+ * a spam report would end their subscription, here and at the provider.
+ */
+CREATE FUNCTION public.event_alert_may_confirm(p_subscription public.event_alert_subscriptions)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT p_subscription.status <> 'suppressed'
+       AND count(*) FILTER (WHERE t.created_at > now() - interval '24 hours') < 3
+       AND (p_subscription.status <> 'active'
+            OR count(*) FILTER (WHERE t.used_at IS NULL AND t.expires_at > now()
+                                      AND t.send_status IS DISTINCT FROM 'failed') = 0)
+    FROM public.event_alert_tokens t
+    WHERE t.subscription_id = p_subscription.id AND t.purpose = 'confirm'
+$$;
+
+/*
  * Returns ok | invalid | slow_down | busy | closed. None of them depends on whether
  * the address is known: 'ok' also covers an address that gets no email because it
- * bounced, complained, was sent three confirmations today, or isn't a test address.
+ * bounced, complained, has had enough confirmations, or isn't a test address.
  * An active subscriber's topics stay as they are until the new link is confirmed.
  */
 CREATE FUNCTION public.event_alert_subscribe(p_email text, p_tag_ids bigint[], p_ip text, p_consent_version text)
@@ -232,7 +299,7 @@ DECLARE
     sub public.event_alert_subscriptions;
     address text := lower(btrim(p_email));
     topics bigint[];
-    visitor text;
+    attempt bigint;
     token_id uuid := gen_random_uuid();
 BEGIN
     SELECT * INTO s FROM public.event_alert_settings;
@@ -249,12 +316,8 @@ BEGIN
     -- One sign-up at a time, so requests sent together can't slip past the limits.
     PERFORM pg_advisory_xact_lock(hashtext('event_alert_subscribe'));
 
-    visitor := encode(extensions.hmac(coalesce(p_ip, 'unknown'), s.token_key, 'sha256'), 'hex');
-    IF (SELECT count(*) FROM public.event_alert_signup_attempts a
-        WHERE a.ip_hash = visitor AND a.created_at > now() - interval '1 hour') >= 10 THEN
-        RETURN 'slow_down';
-    END IF;
-    INSERT INTO public.event_alert_signup_attempts (ip_hash) VALUES (visitor);
+    attempt := public.event_alert_count_signup(p_ip);
+    IF attempt IS NULL THEN RETURN 'slow_down'; END IF;
 
     IF (SELECT count(*) FROM public.event_alert_tokens t
         WHERE t.purpose = 'confirm' AND t.created_at > now() - interval '24 hours') >= s.confirmations_per_day THEN
@@ -267,17 +330,13 @@ BEGIN
 
     INSERT INTO public.event_alert_subscriptions (email) VALUES (address) ON CONFLICT (email) DO NOTHING;
     SELECT * INTO sub FROM public.event_alert_subscriptions WHERE email = address FOR UPDATE;
-    IF sub.status = 'suppressed' OR (
-        SELECT count(*) FROM public.event_alert_tokens t
-        WHERE t.subscription_id = sub.id AND t.purpose = 'confirm' AND t.created_at > now() - interval '24 hours'
-    ) >= 3 THEN
-        RETURN 'ok';
-    END IF;
+    IF NOT public.event_alert_may_confirm(sub) THEN RETURN 'ok'; END IF;
 
     INSERT INTO public.event_alert_tokens
         (id, subscription_id, purpose, token_hash, tag_ids, consent_version, expires_at, send_status)
     VALUES (token_id, sub.id, 'confirm', public.event_alert_token_hash(public.event_alert_token_value(token_id)),
             topics, p_consent_version, now() + interval '48 hours', 'queued');
+    UPDATE public.event_alert_signup_attempts SET confirm_id = token_id WHERE id = attempt;
     RETURN 'ok';
 END $$;
 

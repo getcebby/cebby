@@ -78,7 +78,7 @@ async function whileBusy(button: HTMLButtonElement, action: () => Promise<void>)
 
 const SIGNUP_PROBLEMS: Record<string, string> = {
     invalid: "That email address doesn't look right. Check it and try again.",
-    slow_down: 'Too many tries from here. Wait an hour, then try again.',
+    slow_down: 'Too many sign-ups from here. If you have our email, open its link. If not, try again tomorrow.',
     busy: "We can't take more sign-ups today. Try again tomorrow.",
     closed: "Sign-ups aren't open right now.",
 };

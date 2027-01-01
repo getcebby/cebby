@@ -2,7 +2,7 @@
 -- Everything rolls back, so nothing queued for pg_net ever leaves. functions_url is
 -- pointed away from production all the same.
 BEGIN;
-SELECT plan(96);
+SELECT plan(111);
 
 UPDATE public.event_alert_settings SET functions_url = 'http://127.0.0.1:9';
 DELETE FROM public.event_alert_subscriptions;
@@ -106,9 +106,46 @@ SELECT is((SELECT array_agg(t.slug) FROM public.event_alert_subscription_tags st
 -- Limits.
 SELECT is((SELECT array_agg(pg_temp.signup('bea@example.com', '{ai}')) FROM generate_series(1, 5)), '{ok,ok,ok,ok,ok}', 'five sign-ups for one address all say ok');
 SELECT is((SELECT count(*) FROM public.event_alert_tokens WHERE subscription_id = pg_temp.sub('bea@example.com')), 3::bigint, 'but it is emailed three times a day at most');
-SELECT is((SELECT array_agg(DISTINCT pg_temp.signup('v' || n || '@example.com', '{ai}', 'one-ip')) FROM generate_series(1, 10) n), '{ok}', 'ten an hour from one place');
-SELECT is(pg_temp.signup('v11@example.com', '{ai}', 'one-ip'), 'slow_down', 'then no more');
-SELECT ok(NOT EXISTS (SELECT 1 FROM public.event_alert_signup_attempts WHERE ip_hash LIKE '%one-ip%'), 'the IP address itself is not stored');
+SELECT is((SELECT array_agg(DISTINCT pg_temp.signup('v' || n || '@example.com', '{ai}', 'one-ip')) FROM generate_series(1, 5) n), '{ok}', 'five from one place that nobody confirmed');
+SELECT is(pg_temp.signup('v6@example.com', '{ai}', 'one-ip'), 'slow_down', 'then no more');
+SELECT is((SELECT count(*) FROM public.event_alert_tokens WHERE subscription_id = pg_temp.sub('v6@example.com')), 0::bigint, 'and no email');
+UPDATE public.event_alert_signup_attempts SET created_at = now() - interval '2 hours' WHERE created_at = now();
+SELECT is(pg_temp.signup('v6@example.com', '{ai}', 'one-ip'), 'slow_down', 'also an hour later');
+SELECT public.event_alert_confirm(pg_temp.link('v1@example.com', 'confirm'));
+SELECT is(pg_temp.signup('v6@example.com', '{ai}', 'one-ip'), 'ok', 'confirming one makes room for the next');
+-- People who share a connection, each confirming their own.
+CREATE FUNCTION pg_temp.shared(p_from int, p_to int) RETURNS text[] LANGUAGE plpgsql AS $$
+DECLARE got text[] := '{}';
+BEGIN
+    FOR n IN p_from..p_to LOOP
+        got := got || pg_temp.signup('w' || n || '@example.com', '{ai}', 'venue');
+        PERFORM public.event_alert_confirm(pg_temp.link('w' || n || '@example.com', 'confirm'));
+    END LOOP;
+    RETURN ARRAY(SELECT DISTINCT unnest(got));
+END $$;
+SELECT is(pg_temp.shared(1, 10), '{ok}', 'ten an hour when each is confirmed');
+SELECT is(pg_temp.shared(11, 11), '{slow_down}', 'and not eleven');
+UPDATE public.event_alert_signup_attempts SET created_at = now() - interval '2 hours' WHERE created_at = now();
+SELECT is(pg_temp.shared(11, 20), '{ok}', 'ten more the next hour');
+UPDATE public.event_alert_signup_attempts SET created_at = now() - interval '2 hours' WHERE created_at = now();
+SELECT is(pg_temp.shared(21, 21), '{slow_down}', 'and twenty a day, confirmed or not');
+-- One network, with a new address each time.
+SELECT is((SELECT array_agg(DISTINCT pg_temp.signup('x' || n || '@example.com', '{ai}', '2001:0db8:0001:' || lpad(to_hex(n), 4, '0') || '::/64')) FROM generate_series(1, 10) n),
+    '{ok}', 'ten a day from one IPv6 network');
+SELECT is(pg_temp.signup('x11@example.com', '{ai}', '2001:0db8:0001:00ff::/64'), 'slow_down', 'then no more, whatever the address in it');
+SELECT is(pg_temp.signup('x11@example.com', '{ai}', '2001:0db8:0002:0001::/64'), 'ok', 'while another network can still sign up');
+SELECT is((SELECT array_agg(DISTINCT pg_temp.signup('y' || n || '@example.com', '{ai}', '203.0.113.' || n)) FROM generate_series(1, 10) n),
+    '{ok}', 'the same for IPv4');
+SELECT is(pg_temp.signup('y11@example.com', '{ai}', '203.0.113.200') || ' ' || pg_temp.signup('y11@example.com', '{ai}', '198.51.100.7'), 'slow_down ok', 'by its first three numbers');
+-- Someone who already gets the email gets one confirmation at a time.
+SELECT is(pg_temp.signup('v1@example.com', '{ai}') || ' ' || pg_temp.signup('v1@example.com', '{web3}'), 'ok ok', 'signing up a subscriber again and again says ok');
+SELECT is((SELECT count(*) FROM public.event_alert_tokens WHERE subscription_id = pg_temp.sub('v1@example.com') AND used_at IS NULL), 1::bigint,
+    'but sends one confirmation, not one each time');
+UPDATE public.event_alert_tokens SET send_status = 'failed' WHERE subscription_id = pg_temp.sub('v1@example.com') AND used_at IS NULL;
+SELECT pg_temp.signup('v1@example.com', '{web3}');
+SELECT is((SELECT count(*) FROM public.event_alert_tokens WHERE subscription_id = pg_temp.sub('v1@example.com') AND used_at IS NULL AND send_status <> 'failed'), 1::bigint,
+    'and one that could not be sent does not stand in the way');
+SELECT ok(NOT EXISTS (SELECT 1 FROM public.event_alert_signup_attempts WHERE ip_hash || network_hash !~ '^[0-9a-f]{128}$'), 'the IP address itself is not stored');
 UPDATE public.event_alert_settings SET confirmations_per_day = 1;
 SELECT is(pg_temp.signup('late@example.com', '{ai}'), 'busy', 'the day''s limit stops everyone alike');
 UPDATE public.event_alert_settings SET confirmations_per_day = 1000;
