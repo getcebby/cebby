@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { isEventbriteHost } from '../../lib/eventbrite-url';
+import { edgeFunctionHeaders, INTERNAL_KEY_NAME, readInternalKey } from '../../lib/internal-key';
+import { supabase } from '../../lib/supabase';
 
 export const prerender = false;
 
@@ -139,12 +141,12 @@ async function callEdgeFunction(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60_000);
     try {
+        const internalKey = await readInternalKey(() =>
+            supabase.from('app_secrets').select('value').eq('name', INTERNAL_KEY_NAME).maybeSingle(),
+        );
         const res = await fetch(`${supaUrl}/functions/v1/${fn}`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${serviceKey}`,
-            },
+            headers: edgeFunctionHeaders(serviceKey, internalKey),
             body: JSON.stringify(body),
             signal: controller.signal,
         });
