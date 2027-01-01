@@ -1,0 +1,40 @@
+---
+/**
+ * The sign-up where someone has just seen something useful, or found nothing. It waits in the page and
+ * never pops up. A browser that has signed up gets the `else` slot instead (scripts/alerts.ts).
+ */
+import type { Topic } from '../lib/alerts';
+import AlertSignup from './AlertSignup.astro';
+
+interface Props {
+    title: string;
+    topics: Topic[];
+    /** Topics of what is on the page. With none, it offers all tech events. */
+    selected?: number[];
+    lead?: string;
+}
+
+const { title, topics, selected = [], lead } = Astro.props;
+---
+
+<section class="invite" data-alert-invite>
+    <h2>{title}</h2>
+    <AlertSignup topics={topics} selected={selected.length > 0 ? selected : 'all'} lead={lead} />
+</section>
+{
+    Astro.slots.has('else') && (
+        <div data-alert-else hidden>
+            <slot name="else" />
+        </div>
+    )
+}
+
+<style>
+    .invite {
+        display: grid;
+        gap: 0.5rem;
+    }
+    .invite[hidden] {
+        display: none;
+    }
+</style>

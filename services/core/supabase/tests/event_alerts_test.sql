@@ -34,6 +34,8 @@ BEGIN
     INSERT INTO public.events (name, start_time, status, location) VALUES (p_name, p_start, p_status::public.event_status, 'IT Park')
     RETURNING id INTO new_id;
     INSERT INTO public.event_tags (event_id, tag_id, source) SELECT new_id, id, p_source FROM public.tags WHERE slug = ANY (p_slugs);
+    -- Like the admin, which records the title with the topics.
+    INSERT INTO public.event_alert_approved_events (event_id, title) SELECT new_id, p_name WHERE public.event_alert_has_topic(new_id);
     IF p_url IS NOT NULL THEN
         INSERT INTO public.event_source_links (event_id, source, source_id, url) VALUES (new_id, 'luma', 'test-' || new_id, p_url);
     END IF;

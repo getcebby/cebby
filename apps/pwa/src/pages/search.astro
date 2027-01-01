@@ -2,10 +2,12 @@
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
+import AlertInvite from '../components/AlertInvite.astro';
 import AppHeader from '../components/AppHeader.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
 import EventRow from '../components/EventRow.astro';
 import SEO from '../components/SEO.astro';
+import { signupState } from '../lib/alerts';
 import { splitRows, toRow } from '../lib/search-rows';
 import type { EventFromDB } from '../types/database';
 import { searchEvents } from '../lib/typesense';
@@ -19,6 +21,7 @@ const page = parseInt(url.searchParams.get('page') || '1');
 const perPage = 20;
 
 // Suggestions come from the last three months and everything ahead.
+const signup = signupState();
 const now = Date.now();
 const recentEvents = supabase
     .from('events')
@@ -49,6 +52,7 @@ if (query.trim()) {
 }
 
 const topics = topicsOf(await recentEvents, now);
+const alerts = await signup;
 
 const totalPages = Math.ceil(totalFound / perPage);
 const hasNextPage = page < totalPages;
@@ -133,11 +137,14 @@ const metaDescription = query
 
             <section data-for="none" class="nothing">
                 <h2>Nothing matches “<span data-query>{query}</span>”</h2>
-                <p>Try a shorter word, or look through everything that's coming up.</p>
-                <div class="actions">
-                    <a href="/events" class="btn btn-main">See all events</a>
-                    <button type="button" data-open-feedback class="btn">Tell us what's missing</button>
-                </div>
+                <p>Try a shorter word, or <a href="/events">see all events</a>.</p>
+                {
+                    alerts.mode === 'live' && (
+                        <div class="search-invite">
+                            <AlertInvite title="Hear when something new comes up" topics={alerts.topics} />
+                        </div>
+                    )
+                }
             </section>
 
             <section data-for="found">
@@ -336,6 +343,16 @@ const metaDescription = query
 </script>
 
 <style>
+    .nothing a {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .search-invite {
+        margin-top: 2rem;
+    }
+    .search-invite :global(h2) {
+        font-size: 1.375rem;
+    }
     .page {
         padding-top: 0;
     }
