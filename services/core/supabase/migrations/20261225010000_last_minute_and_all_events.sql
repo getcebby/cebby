@@ -7,9 +7,12 @@
 -- All tech events (all_events): events on every topic instead of only some.
 --
 -- An event no person has given a topic is never emailed unless a person approves it
--- (event_alert_approved_events, a tick box on the admin's weekly email page). That
--- holds for both emails. A topic the import guessed is not a topic a person gave.
--- The approval is for the title it had: when the title changes, it needs a new one.
+-- (event_alert_approved_events, a tick box on the admin's weekly email page). A topic
+-- the import guessed is not a topic a person gave.
+--
+-- Every approval is for the title the event had, and giving an event its topics counts
+-- as one. When the title changes, the event waits for a new approval, whether it has
+-- topics or not. All of this holds for both emails.
 --
 -- Last-minute email (last_minute): only for people who tick the box. Tuesday to Sunday at 9:00 AM Manila time
 -- (Monday has the weekly email), one email with the events that start in the next
@@ -45,13 +48,15 @@ COMMENT ON TABLE public.event_alert_digests IS
 COMMENT ON COLUMN public.event_alert_digests.week_start IS 'Weekly: the Monday. Last minute: the day itself.';
 
 CREATE TABLE public.event_alert_approved_events (
-    event_id     bigint       PRIMARY KEY REFERENCES public.events (id) ON DELETE CASCADE,
+    event_id       bigint       PRIMARY KEY REFERENCES public.events (id) ON DELETE CASCADE,
     -- As the person saw it. The approval holds only while the event still has this title.
-    title        text         NOT NULL,
-    approved_at  timestamptz  NOT NULL DEFAULT now()
+    title          text         NOT NULL,
+    -- True: also while it has no topic. False: only with the topics a person gave it.
+    without_topic  boolean      NOT NULL DEFAULT false,
+    approved_at    timestamptz  NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE public.event_alert_approved_events IS
-    'Events a person said may be emailed although they have no topic. Not copied when events are merged.';
+    'Events a person said may be emailed, with the title they saw. Without a row here, an event is never emailed.';
 ALTER TABLE public.event_alert_approved_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.event_alert_approved_events FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.event_alert_approved_events TO service_role;
@@ -62,20 +67,54 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
     SELECT btrim(regexp_replace(normalize(p_title), '[[:space:]\u00a0]+', ' ', 'g'))
 $$;
 
-/* Whether p_title may be emailed for an event with no topic: it is the title it has now, and the one approved. */
+/* Whether a person gave it a topic. One the import guessed doesn't count. */
+CREATE FUNCTION public.event_alert_has_topic(p_event_id bigint)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
+        WHERE et.event_id = p_event_id AND et.source = 'manual' AND t.kind = 'topic' AND t.is_canonical)
+$$;
+
+/* Whether an event may be emailed as p_title: it is the title it has now, and the one approved. */
 CREATE FUNCTION public.event_alert_is_approved(p_event_id bigint, p_title text)
 RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
     SELECT EXISTS (
         SELECT 1 FROM public.event_alert_approved_events a JOIN public.events e ON e.id = a.event_id
         WHERE a.event_id = p_event_id
           AND public.event_alert_visible_title(a.title) = public.event_alert_visible_title(e.name)
-          AND public.event_alert_visible_title(p_title) = public.event_alert_visible_title(e.name))
+          AND public.event_alert_visible_title(p_title) = public.event_alert_visible_title(e.name)
+          AND (a.without_topic OR public.event_alert_has_topic(e.id)))
 $$;
 
 /* For the admin, which reads it like a column of the table. */
 CREATE FUNCTION public.title_changed(p_approval public.event_alert_approved_events)
 RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
-    SELECT NOT public.event_alert_is_approved(p_approval.event_id, p_approval.title)
+    SELECT public.event_alert_visible_title(p_approval.title) <> public.event_alert_visible_title(e.name)
+    FROM public.events e WHERE e.id = p_approval.event_id
+$$;
+
+-- Events that got their topics before titles were recorded: the title they have now counts as approved.
+INSERT INTO public.event_alert_approved_events (event_id, title)
+SELECT e.id, e.name FROM public.events e WHERE public.event_alert_has_topic(e.id);
+
+/*
+ * As before, and the approval comes along only when the kept event has the very title that was
+ * approved. One given without a topic stays behind.
+ */
+CREATE OR REPLACE FUNCTION public.event_alert_merge_event(p_from bigint, p_into bigint)
+RETURNS void LANGUAGE sql SET search_path = '' AS $$
+    INSERT INTO public.event_alert_delivered_events (subscription_id, event_id, digest_id)
+    SELECT subscription_id, p_into, digest_id FROM public.event_alert_delivered_events WHERE event_id = p_from
+    ON CONFLICT DO NOTHING;
+    INSERT INTO public.event_tags (event_id, tag_id, source, confidence)
+    SELECT p_into, tag_id, source, confidence FROM public.event_tags WHERE event_id = p_from
+    ON CONFLICT (event_id, tag_id) DO UPDATE SET source = 'manual' WHERE EXCLUDED.source = 'manual';
+    INSERT INTO public.event_alert_approved_events AS kept (event_id, title)
+    SELECT e.id, a.title FROM public.event_alert_approved_events a JOIN public.events e ON e.id = p_into
+    WHERE a.event_id = p_from AND NOT a.without_topic
+      AND public.event_alert_visible_title(a.title) = public.event_alert_visible_title(e.name)
+    ON CONFLICT (event_id) DO UPDATE SET title = EXCLUDED.title, without_topic = false, approved_at = now()
+    WHERE public.event_alert_visible_title(kept.title) <> public.event_alert_visible_title(EXCLUDED.title);
 $$;
 
 DROP FUNCTION public.event_alert_subscribe(text, bigint[], text, text);
@@ -234,7 +273,7 @@ END $$;
  *   * p_before: only events that start before then.
  *   * p_all: events on any topic, and approved events with none.
  *   * p_untagged: also approved events with no topic.
- *   * An event no person has given a topic needs a person's approval of its current title, always.
+ *   * A person approved the title it has now, always.
  *   * Not an event in an email that may have gone out, so one without a clear
  *     answer isn't repeated in the next day's email.
  */
@@ -260,9 +299,8 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
         ) given
         WHERE e.status = 'published'
           AND e.start_time > p_now AND e.start_time < p_before
-          AND CASE WHEN given.topics > 0 THEN p_all OR given.wanted > 0
-                   ELSE (p_all OR p_untagged)
-                        AND public.event_alert_is_approved(e.id, e.name) END
+          AND CASE WHEN given.topics > 0 THEN p_all OR given.wanted > 0 ELSE p_all OR p_untagged END
+          AND public.event_alert_is_approved(e.id, e.name)
           AND NOT EXISTS (
               SELECT 1 FROM (
                   SELECT d.event_id FROM public.event_alert_delivered_events d WHERE d.subscription_id = p_subscription_id
@@ -418,7 +456,7 @@ END $$;
 
 /*
  * Asked right before each digest is sent, because minutes can pass after it was claimed.
- * False when it holds an event with no topic whose title is no longer approved. Then it
+ * False when it holds an event whose title is no longer approved. Then it
  * goes back to be picked again without that event. If an earlier try may have gone out,
  * its content can't change any more, so it is given up instead.
  */
@@ -431,12 +469,7 @@ BEGIN
     IF NOT FOUND THEN RETURN false; END IF;
     IF NOT EXISTS (
         SELECT 1 FROM jsonb_array_elements(d.events) item
-        LEFT JOIN public.events e ON e.id = (item ->> 'id')::bigint
         WHERE NOT public.event_alert_is_approved((item ->> 'id')::bigint, item ->> 'name')
-          AND CASE WHEN e.id IS NULL THEN item -> 'topics' = '[]'
-                   ELSE NOT EXISTS (
-                       SELECT 1 FROM public.event_tags et JOIN public.tags t ON t.id = et.tag_id
-                       WHERE et.event_id = e.id AND et.source = 'manual' AND t.kind = 'topic' AND t.is_canonical) END
     ) THEN RETURN true; END IF;
 
     UPDATE public.event_alert_digests
@@ -511,6 +544,13 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
         'next_digest', (SELECT jsonb_build_object('emails', count(*) FILTER (WHERE n > 0),
                                                   'nothing_new', count(*) FILTER (WHERE n = 0)) FROM would),
         'all_events', (SELECT count(*) FROM public.event_alert_subscriptions WHERE status = 'active' AND all_events),
+        -- Upcoming events a person meant to have emailed, held back by their title.
+        'waiting', (SELECT jsonb_build_object('title_changed', count(*) FILTER (WHERE a.event_id IS NOT NULL),
+                                              'never_approved', count(*) FILTER (WHERE a.event_id IS NULL))
+                    FROM public.events e LEFT JOIN public.event_alert_approved_events a ON a.event_id = e.id
+                    WHERE e.status = 'published' AND e.start_time > now()
+                      AND (a.without_topic OR public.event_alert_has_topic(e.id))
+                      AND NOT public.event_alert_is_approved(e.id, e.name)),
         'last_minute', jsonb_build_object(
             'subscribers', (SELECT count(*) FROM late), 'emails_now', (SELECT count(*) FROM late WHERE n > 0),
             'per_day', (SELECT last_minute_per_day FROM public.event_alert_settings),

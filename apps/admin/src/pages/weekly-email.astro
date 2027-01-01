@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../layouts/AdminLayout.astro';
 import { supabase } from '../lib/supabase';
+import { emailState } from '../lib/event-topics';
 
 export const prerender = false;
 
@@ -15,6 +16,7 @@ interface Metrics {
     confirmations_failed: number;
     next_digest: { emails: number; nothing_new: number };
     all_events: number;
+    waiting: { title_changed: number; never_approved: number };
     last_minute: { subscribers: number; emails_now: number; per_day: number; untagged: boolean; sent_7d: number; failed_7d: number };
     topics: { name: string; subscribers: number }[];
     weeks: { week_start: string; sent: number; nothing_new: number; failed: number; unsettled: number; last_error: string | null }[];
@@ -22,6 +24,7 @@ interface Metrics {
 interface Approval {
     title: string;
     title_changed: boolean;
+    without_topic: boolean;
 }
 interface EventRow {
     id: number;
@@ -37,7 +40,7 @@ const [metricsResult, topicsResult, eventsResult] = await Promise.all([
     supabase.from('tags').select('id, name').eq('kind', 'topic').eq('is_canonical', true).order('name'),
     supabase
         .from('events')
-        .select('id, name, start_time, event_tags(tag_id, source), event_alert_approved_events(title, title_changed)')
+        .select('id, name, start_time, event_tags(tag_id, source), event_alert_approved_events(title, title_changed, without_topic)')
         .eq('status', 'published')
         .gt('start_time', new Date().toISOString())
         .order('start_time')
@@ -51,13 +54,13 @@ const problem = metricsResult.error ?? topicsResult.error ?? eventsResult.error;
 const topicIds = new Set(topics.map((topic) => topic.id));
 const set = (event: EventRow, tagId: number) => event.event_tags.some((t) => t.tag_id === tagId && t.source === 'manual');
 const hasTopic = (event: EventRow) => event.event_tags.some((t) => t.source === 'manual' && topicIds.has(t.tag_id));
-const withoutTopic = events.filter((event) => !hasTopic(event));
 const approval = (event: EventRow) => [event.event_alert_approved_events].flat()[0] ?? null;
-const isApproved = (event: EventRow) => approval(event)?.title_changed === false;
-/** The title that was approved, when the event has another one now. */
-const approvedTitle = (event: EventRow) => (!hasTopic(event) && approval(event)?.title_changed ? approval(event)!.title : null);
-const held = withoutTopic.filter((event) => !isApproved(event));
-const urgent = held.filter((event) => Date.parse(event.start_time) < Date.now() + 4 * 86_400_000).length;
+const state = (event: EventRow) => emailState(hasTopic(event), approval(event));
+const neither = events.filter((event) => state(event) === 'none').length;
+const urgent = events.filter((event) => state(event) !== 'ok' && Date.parse(event.start_time) < Date.now() + 4 * 86_400_000).length;
+const waiting = metrics ? metrics.waiting.title_changed + metrics.waiting.never_approved : 0;
+const waitingBelow = events.filter((event) => ['changed', 'unapproved'].includes(state(event))).length;
+const count = (n: number) => `${n} upcoming ${n === 1 ? 'event is' : 'events are'}`;
 
 const MODES = {
     off: 'Off. The site shows no form, and nothing is sent.',
@@ -94,6 +97,22 @@ const flashMessage = Astro.url.searchParams.get('msg');
         )
     }
 
+    {
+        metrics && waiting > 0 && (
+            <div class="mb-6 rounded border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                {metrics.waiting.title_changed > 0 && (
+                    <p>{count(metrics.waiting.title_changed)} waiting because the title changed since you approved it.</p>
+                )}
+                {metrics.waiting.never_approved > 0 && (
+                    <p>{count(metrics.waiting.never_approved)} waiting because nobody approved the title yet.</p>
+                )}
+                <p>
+                    Nothing is emailed about them until you tick the box under the event below and save.
+                    {waiting > waitingBelow && ` ${waiting - waitingBelow} of them start later than the events listed here, and will show up as they get closer.`}
+                </p>
+            </div>
+        )
+    }
     {
         metrics && (
             <section class="card mb-8 grid gap-6 text-sm md:grid-cols-3">
@@ -147,10 +166,10 @@ const flashMessage = Astro.url.searchParams.get('msg');
 
     <h2 class="text-lg font-bold">Topics of upcoming events</h2>
     <p class="mt-1 mb-4 text-sm text-gray-500">
-        Give an event a topic, or tick "OK to email without a topic". An event with neither is never emailed. If its title
-        changes, it needs your OK again. One that is OK without a topic reaches people who picked all tech events{metrics?.last_minute.untagged && ', and everyone who wants last-minute emails'}.
-        {` ${held.length} of ${events.length} have neither.`}
-        {urgent > 0 && ` ${urgent} of those start within four days.`}
+        Give an event a topic, or tick "OK to email without a topic". An event with neither is never emailed. If an event's title
+        changes, it waits until you OK the new title. One that is OK without a topic reaches people who picked all tech events{metrics?.last_minute.untagged && ', and everyone who wants last-minute emails'}.
+        {` ${neither} of ${events.length} have neither.`}
+        {urgent > 0 && ` ${urgent} ${urgent === 1 ? 'event that starts' : 'events that start'} within four days won't be emailed as things stand.`}
         {events.length === LIMIT && ` This lists the next ${LIMIT}.`}
     </p>
     {
@@ -163,7 +182,7 @@ const flashMessage = Astro.url.searchParams.get('msg');
                                 <td class="py-3 pr-6">
                                     <input type="hidden" name="event_id" value={event.id} />
                                     <input type="hidden" name="title" value={event.name} />
-                                    {approvedTitle(event) !== null && <input type="hidden" name="outdated" value={event.id} />}
+                                    {state(event) === 'changed' && !hasTopic(event) && <input type="hidden" name="outdated" value={event.id} />}
                                     <a href={`/events/${event.id}`} class="font-semibold hover:underline">
                                         {event.name}
                                     </a>
@@ -183,15 +202,30 @@ const flashMessage = Astro.url.searchParams.get('msg');
                                             </label>
                                         ))}
                                     </div>
-                                    <label class="mt-2 flex items-center gap-1.5 text-gray-500">
-                                        <input type="checkbox" name="approve" value={event.id} checked={!hasTopic(event) && isApproved(event)} />
-                                        OK to email without a topic
-                                    </label>
-                                    {approvedTitle(event) !== null && (
+                                    {hasTopic(event) && state(event) !== 'ok' ? (
+                                        <label class="mt-2 flex items-center gap-1.5 font-semibold">
+                                            <input type="checkbox" name="approve_title" value={event.id} />
+                                            OK to email with this title
+                                        </label>
+                                    ) : (
+                                        <label class="mt-2 flex items-center gap-1.5 text-gray-500">
+                                            <input
+                                                type="checkbox"
+                                                name="approve"
+                                                value={event.id}
+                                                checked={!hasTopic(event) && state(event) === 'ok'}
+                                            />
+                                            OK to email without a topic
+                                        </label>
+                                    )}
+                                    {state(event) === 'changed' && (
                                         <p class="mt-1 text-xs text-rose-800">
-                                            The title changed since you approved it, so it won't be emailed. It was "{approvedTitle(event)}". Tick the box to
+                                            The title changed since you approved it, so it won't be emailed. It was "{approval(event)!.title}". Tick the box to
                                             approve the new title.
                                         </p>
+                                    )}
+                                    {state(event) === 'unapproved' && (
+                                        <p class="mt-1 text-xs text-rose-800">Nobody approved this title yet, so it won't be emailed.</p>
                                     )}
                                 </td>
                             </tr>

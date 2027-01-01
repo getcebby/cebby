@@ -8,8 +8,9 @@ const back = (flash: 'error' | 'success', msg: string) => `/weekly-email?flash=$
 
 /**
  * Saves the topics form on /weekly-email. Form fields: event_id (each event listed), topic ("eventId:tagId",
- * each tick), title (each event's title, in the order of event_id), approve (an event id, each event that may
- * be emailed without a topic), outdated (an event id, each one listed as "title changed").
+ * each tick), title (each event's title, in the order of event_id), and these with an event id for each tick or
+ * mark: approve (may be emailed without a topic), approve_title (may be emailed with the title shown), outdated
+ * (listed without a topic, as "title changed").
  */
 export const POST: APIRoute = async ({ request, redirect }) => {
     let formData: FormData;
@@ -26,26 +27,32 @@ export const POST: APIRoute = async ({ request, redirect }) => {
     const [{ data: current, error: topicsError }, { data: approved, error: approvedError }] = await Promise.all([
         supabase
             .from('event_tags')
-            .select('event_id, tag_id, tags!inner(kind)')
+            .select('event_id, tag_id, tags!inner(kind, is_canonical)')
             .in('event_id', shown)
             .eq('source', 'manual')
             .eq('tags.kind', 'topic'),
-        supabase.from('event_alert_approved_events').select('event_id, title').in('event_id', shown),
+        supabase.from('event_alert_approved_events').select('event_id, title, without_topic').in('event_id', shown),
     ]);
     const readError = topicsError ?? approvedError;
     if (readError) return redirect(back('error', readError.message), 303);
 
-    const picked = formData.getAll('topic').map(String);
+    const values = (name: string) => formData.getAll(name).map(String);
+    const picked = values('topic');
+    const before = (current ?? []) as unknown as (TopicRow & { tags: { is_canonical: boolean } })[];
     const { add, remove } = topicChanges(
         shown,
         picked,
-        ((current ?? []) as TopicRow[]).map(({ event_id, tag_id }) => ({ event_id, tag_id })),
+        before.map(({ event_id, tag_id }) => ({ event_id, tag_id })),
     );
     const approvals = approvalChanges(
-        shown.map((event_id, i) => ({ event_id, title: titles[i]! })),
-        formData.getAll('approve').map(String),
-        formData.getAll('outdated').map(String),
-        picked,
+        {
+            shown: shown.map((event_id, i) => ({ event_id, title: titles[i]! })),
+            picked,
+            withoutTopic: values('approve'),
+            newTitle: values('approve_title'),
+            outdated: values('outdated'),
+        },
+        before.filter((row) => row.tags.is_canonical).map((row) => row.event_id),
         (approved ?? []) as Approval[],
     );
     // Taken back first, so an error further on can't leave an event approved that shouldn't be.
@@ -74,7 +81,7 @@ export const POST: APIRoute = async ({ request, redirect }) => {
         back(
             'success',
             `Saved: ${add.length} topics added, ${remove.length} removed. ` +
-                `Without a topic: ${approvals.add.length} events approved, ${approvals.remove.length} no longer.`,
+                `Events: ${approvals.add.length} approved, ${approvals.remove.length} no longer.`,
         ),
         303,
     );

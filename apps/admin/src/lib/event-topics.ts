@@ -26,40 +26,70 @@ export function topicChanges(shown: number[], picked: string[], current: TopicRo
     };
 }
 
+/** A person's OK to email an event under this title. */
 export interface Approval {
     event_id: number;
     title: string;
+    /** It also holds while the event has no topic. */
+    without_topic: boolean;
 }
 
 const visible = (title: string) => title.replace(/\s+/g, ' ').trim();
 
 /**
- * The same for the "OK to email without a topic" boxes. `shown` has each event's title as the form
- * showed it, because that is what the person approved, even if an import changed it since. `ticked` is the
- * ticked event ids, `outdated` those listed as "title changed", `picked` the ticked topics, and `current`
- * the approvals there are.
+ * Where an event stands: `ok` to email, `changed` (its title did, since it was approved), `unapproved`
+ * (it has topics, but nobody approved a title), or `none` (no topic, and nobody said it is OK without).
+ */
+export function emailState(
+    hasTopic: boolean,
+    approval: { title_changed: boolean; without_topic: boolean } | null,
+): 'ok' | 'changed' | 'unapproved' | 'none' {
+    if (!hasTopic && !approval?.without_topic) return 'none';
+    if (!approval) return 'unapproved';
+    return approval.title_changed ? 'changed' : 'ok';
+}
+
+export interface ApprovalForm {
+    /** Every event listed, with the title the form showed: that is what the person saw, even if an import changed it since. */
+    shown: { event_id: number; title: string }[];
+    /** The ticked topics, as in topicChanges. */
+    picked: string[];
+    /** Event ids ticked "OK to email without a topic". */
+    withoutTopic: string[];
+    /** Event ids ticked "OK to email with this title". */
+    newTitle: string[];
+    /** Event ids listed without a topic, as "title changed". */
+    outdated: string[];
+}
+
+/**
+ * The same for approvals. `hadTopic` is the events that had a topic before, `current` the approvals there are.
  *
- * An outdated approval that stays unticked is kept: it lets nothing through, and the page needs it to say
- * why it asks again. An event that has a topic needs no approval, so it loses it: taking the topic away
- * later must not leave an old approval behind.
+ * Giving an event its first topics approves the title. After that only its own tick does, because every save
+ * sends the topics of every event listed. An outdated approval that stays unticked is kept: it lets nothing
+ * through, and the page needs it to say why it asks.
  */
 export function approvalChanges(
-    shown: Approval[],
-    ticked: string[],
-    outdated: string[],
-    picked: string[],
+    form: ApprovalForm,
+    hadTopic: number[],
     current: Approval[],
 ): { add: Approval[]; remove: number[] } {
-    const ids = shown.map((event) => event.event_id);
-    const withTopic = new Set(topicChanges(ids, picked, []).add.map((row) => row.event_id));
-    const wanted = shown.filter(({ event_id }) => ticked.includes(String(event_id)) && !withTopic.has(event_id));
-    const had = new Map(current.map((row) => [row.event_id, visible(row.title)]));
-    const keep = (id: number) =>
-        wanted.some((event) => event.event_id === id) || (outdated.includes(String(id)) && !withTopic.has(id));
-    return {
-        add: wanted
-            .map(({ event_id, title }) => ({ event_id, title: visible(title) }))
-            .filter(({ event_id, title }) => title !== '' && had.get(event_id) !== title),
-        remove: [...had.keys()].filter((id) => ids.includes(id) && !keep(id)),
-    };
+    const ids = form.shown.map((event) => event.event_id);
+    const withTopic = new Set(topicChanges(ids, form.picked, []).add.map((row) => row.event_id));
+    const had = new Map(current.map((row) => [row.event_id, row]));
+    const add: Approval[] = [];
+    const remove: number[] = [];
+    for (const { event_id, title } of form.shown) {
+        const id = String(event_id);
+        const before = had.get(event_id);
+        const topics = withTopic.has(event_id);
+        const approve = topics ? form.newTitle.includes(id) || !hadTopic.includes(event_id) : form.withoutTopic.includes(id);
+        if (approve && visible(title) !== '') {
+            const same = before && visible(before.title) === visible(title) && before.without_topic === !topics;
+            if (!same) add.push({ event_id, title: visible(title), without_topic: !topics });
+        } else if (before && !topics && !(before.without_topic && form.outdated.includes(id))) {
+            remove.push(event_id);
+        }
+    }
+    return { add, remove };
 }
