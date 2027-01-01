@@ -2,8 +2,10 @@
 import { Image } from 'astro:assets';
 import Layout from '../layouts/Layout.astro';
 import BottomTabDock from '../components/BottomTabDock.astro';
+import CommunityLogo from '../components/CommunityLogo.astro';
 import EventRow from '../components/EventRow.astro';
 import Footer from '../components/Footer.astro';
+import PlacePin from '../components/PlacePin.astro';
 import SEO from '../components/SEO.astro';
 import SkyScene from '../components/SkyScene.astro';
 import { supabase } from '../lib/supabase';
@@ -79,6 +81,11 @@ const stops = ahead.slice(0, MAX_STOPS).map((event, i, list) => {
         place: placeName(event),
         organizer: organizers[0]?.name ?? null,
         others: organizers.length - 1,
+        organizerLogo: organizers[0]?.primary_photo,
+        otherLogos: organizers
+            .slice(1)
+            .filter((o) => o.primary_photo)
+            .slice(0, 3),
         source: getSourceDomain(canonical) ?? canonical?.display_name ?? null,
         trust: getEventTrustSignal(event),
     };
@@ -286,17 +293,7 @@ const faqPageJsonLd = {
                                             </span>
                                             {s.place && (
                                                 <span class="hero-place">
-                                                    <svg
-                                                        viewBox="0 0 24 24"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        stroke-width="2"
-                                                        stroke-linejoin="round"
-                                                        aria-hidden="true"
-                                                    >
-                                                        <path d="M12 21.5c4.4-4.6 7-8.2 7-11.5a7 7 0 10-14 0c0 3.3 2.6 6.9 7 11.5z" />
-                                                        <circle cx="12" cy="10" r="2.5" />
-                                                    </svg>
+                                                    <PlacePin />
                                                     {s.place}
                                                 </span>
                                             )}
@@ -364,6 +361,11 @@ const faqPageJsonLd = {
                                     </a>
                                 )}
                                 <div class="stop-text">
+                                    <h2 class={titleFit(s.event.name)}>
+                                        <a href={s.href} data-astro-prefetch="tap">
+                                            {s.event.name}
+                                        </a>
+                                    </h2>
                                     <p class="when">
                                         <time datetime={s.event.start_time} data-when>
                                             {s.when.tag && (
@@ -378,24 +380,57 @@ const faqPageJsonLd = {
                                             ))}
                                         </time>
                                     </p>
-                                    <h2 class={titleFit(s.event.name)}>
-                                        <a href={s.href} data-astro-prefetch="tap">
-                                            {s.event.name}
-                                        </a>
-                                    </h2>
-                                    <p class="where">
-                                        {s.place && <strong>{s.place}</strong>}
-                                        {s.organizer && (
+                                    {(s.place || s.organizer) && (
+                                        <p class="where">
+                                            {s.place && <PlacePin />}
                                             <span>
-                                                {s.place ? 'with ' : ''}
-                                                {s.organizer}
-                                                {s.others > 0 && ` and ${s.others} more`}
+                                                {s.place && <span>{s.place}</span>}
+                                                {s.organizer && (
+                                                    <span class="host">
+                                                        {s.place ? 'with ' : 'With '}
+                                                        <span class="unbroken">
+                                                            {s.organizerLogo && (
+                                                                <span class="host-logos">
+                                                                    <CommunityLogo
+                                                                        name={s.organizer}
+                                                                        src={s.organizerLogo}
+                                                                    />
+                                                                </span>
+                                                            )}
+                                                            {s.organizer.split(' ')[0]}
+                                                        </span>
+                                                        {s.organizer.split(' ').slice(1).join(' ')}
+                                                        {s.others > 0 && (
+                                                            <>
+                                                                and{' '}
+                                                                <span class="unbroken">
+                                                                    {s.others} more
+                                                                    {s.otherLogos.length > 0 && (
+                                                                        <span class="host-logos">
+                                                                            {s.otherLogos.map((o) => (
+                                                                                <CommunityLogo
+                                                                                    name={o.name}
+                                                                                    src={o.primary_photo}
+                                                                                />
+                                                                            ))}
+                                                                        </span>
+                                                                    )}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                    </span>
+                                                )}
                                             </span>
-                                        )}
-                                    </p>
+                                        </p>
+                                    )}
                                     <div class="stop-actions">
-                                        <a href={s.href} class="press-sm sky-button" data-astro-prefetch="tap">
-                                            See details<span class="sr-only"> for {s.event.name}</span>
+                                        <a
+                                            href={s.href}
+                                            class="press-sm sky-button"
+                                            aria-label={`See details for ${s.event.name}`}
+                                            data-astro-prefetch="tap"
+                                        >
+                                            See details
                                         </a>
                                         <span class={getTrustPillClass(s.trust)}>{s.trust.label}</span>
                                         {s.source && <span class="source">via {s.source}</span>}
@@ -705,6 +740,8 @@ const faqPageJsonLd = {
     /* A stop is one screen. Its content stays in the upper sky, clear of the
        bright horizon and the city below it. */
     .stop {
+        /* Between the lines about one event. */
+        --close: 0.75rem;
         position: relative;
         display: grid;
         /* A long place name is cut short, not left to widen the page. */
@@ -740,8 +777,7 @@ const faqPageJsonLd = {
     }
     /* With something on today, its name is the headline and everything else is quiet. */
     .hero:has(.hero-events:not([hidden])) {
-        /* Lines about one event sit close and even; different things sit well apart. */
-        --close: 0.75rem;
+        /* Different things sit well apart. */
         --apart: clamp(1.75rem, 5svh, 2.5rem);
         & h1 {
             max-width: none;
@@ -810,13 +846,6 @@ const faqPageJsonLd = {
         font-weight: 400;
         line-height: 1.4;
     }
-    .hero-place svg {
-        flex-shrink: 0;
-        width: 1.15em;
-        height: 1.4em;
-        /* The pin's own edge lines up with the words above, not its empty box. */
-        margin-left: -0.15em;
-    }
     .stop-inner.has-cover {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
@@ -849,8 +878,11 @@ const faqPageJsonLd = {
     /* When and where decide whether someone can go, so they outrank all but the name. */
     .when {
         font-size: 1.125rem;
-        font-weight: 700;
+        font-weight: 600;
         line-height: 1.3;
+    }
+    .stop-text .when {
+        margin-top: var(--close);
     }
     /* Global: scripts/sky-journey.ts writes these when an event starts. */
     .when :global(span) {
@@ -888,7 +920,7 @@ const faqPageJsonLd = {
         overflow: hidden;
         /* Room inside the clip for the shadow, taken back by the margin. */
         padding: 0.5em;
-        margin: calc(0.4rem - 0.5em) -0.5em -0.5em;
+        margin: -0.5em;
     }
     .fit-short {
         font-size: clamp(2rem, 4.3vw, 3.75rem);
@@ -903,18 +935,58 @@ const faqPageJsonLd = {
         font-stretch: 80%;
     }
     .where {
-        margin-top: 0.7rem;
+        display: flex;
+        gap: 0.4rem;
+        margin-top: 0.6rem;
         line-height: 1.4;
     }
-    .where strong,
     .where span {
         display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
+    }
+    /* Keeps a logo on the same line as the word it belongs to. */
+    .where .unbroken {
+        display: inline;
         white-space: nowrap;
     }
-    .where strong {
-        font-weight: 700;
+    /* The first host's sits by its name, the others overlap after the count. */
+    .where .host-logos {
+        --logo: 1.6rem;
+        --logo-radius: 50%;
+        --logo-plate: none;
+        --overlap: 0.4rem;
+        display: inline-flex;
+        vertical-align: middle;
+    }
+    /* Only the letter that stands in for a missing picture has a colour of its own. */
+    .host-logos > :global(.community-logo) {
+        background: #4a2794;
+        color: #fff;
+        text-shadow: none;
+    }
+    .host-logos > :global(.community-logo:has(.is-loaded)) {
+        background: none;
+        color: transparent;
+    }
+    .host-logos > :global(.community-logo + .community-logo) {
+        margin-left: calc(-1 * var(--overlap));
+    }
+    /* The first is on top: each is cut away under the one before, leaving a gap, not a ring. */
+    .host-logos > :global(.community-logo:not(:first-child)) {
+        mask: radial-gradient(
+            circle at calc(var(--overlap) - 50%) 50%,
+            transparent calc(var(--logo) / 2 + 2px),
+            #000 calc(var(--logo) / 2 + 2.5px)
+        );
+    }
+    /* The pill is taller than the words beside it, so centre them on each other. */
+    .stop-text time {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.1rem 0.3em;
+    }
+    .stop-text .stop-actions {
+        margin-top: 1.75rem;
     }
     .stop-actions {
         display: flex;
@@ -976,15 +1048,11 @@ const faqPageJsonLd = {
         .stop-inner:not(.has-cover) .stop-text {
             max-width: 56rem;
         }
-        .where strong,
-        .where span {
-            white-space: normal;
-        }
         .where {
-            font-size: 1.25rem;
+            font-size: 1.125rem;
         }
         .when {
-            font-size: 1.5rem;
+            font-size: 1.375rem;
         }
     }
 

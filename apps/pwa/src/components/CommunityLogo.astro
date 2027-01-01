@@ -35,7 +35,7 @@ const { name, src } = Astro.props;
         width: var(--logo, 3rem);
         height: var(--logo, 3rem);
         overflow: hidden;
-        border-radius: 30%;
+        border-radius: var(--logo-radius, 30%);
         background: #e6e3fa;
         color: #4a2794;
         font-family: var(--font-sky);
@@ -51,6 +51,6 @@ const { name, src } = Astro.props;
     }
     /* White goes behind see-through logos, but only once there is a logo. */
     .community-logo img.is-loaded {
-        background: #fff;
+        background: var(--logo-plate, #fff);
     }
 </style>

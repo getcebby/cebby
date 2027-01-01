@@ -1,0 +1,19 @@
+---
+/** A map pin beside the name of a place. Sized by the text around it. */
+---
+
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 21.5c4.4-4.6 7-8.2 7-11.5a7 7 0 10-14 0c0 3.3 2.6 6.9 7 11.5z"></path>
+    <circle cx="12" cy="10" r="2.5"></circle>
+</svg>
+
+<style>
+    svg {
+        flex-shrink: 0;
+        width: 1.15em;
+        /* One line of text, so it centres on the first line of a long name. */
+        height: 1.4em;
+        /* The pin's own edge lines up with the words above, not its empty box. */
+        margin-left: -0.15em;
+    }
+</style>
