@@ -5,6 +5,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { PUBLIC_SUPABASE_URL } from 'astro:env/client';
 import { SUPABASE_SERVICE_ROLE_KEY } from 'astro:env/server';
+import { readCappedBody, visitorKey } from './feedback-guard';
 
 /** What people agree to when they sign up. Change it when the form's wording or the privacy page's changes. */
 export const CONSENT_VERSION = '2026-12-24';
@@ -45,14 +46,17 @@ export function reply(body: unknown, status = 200): Response {
     });
 }
 
+/** Room for the longest address and every topic. */
+const MAX_BODY_BYTES = 4000;
+
 /**
  * Null unless it is a small JSON object. Another site's page can't send JSON here without
  * the browser asking first, which is what keeps it from acting for a visitor.
  */
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
     if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return null;
-    const text = await request.text();
-    if (text.length > 4000) return null;
+    const text = await readCappedBody(request, MAX_BODY_BYTES);
+    if (text === null) return null;
     try {
         const body = JSON.parse(text);
         return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
@@ -86,10 +90,11 @@ export const subscribe: Handler = async (body, request) => {
     // People don't see this field. Bots fill it in, and get the usual answer.
     if (body.website) return reply({ state: 'ok' });
     if (typeof body.email !== 'string' || body.email.length > 300) return reply({ state: 'invalid' }, 400);
+    const ip = request.headers.get('cf-connecting-ip');
     const state = await rpc('event_alert_subscribe', {
         p_email: body.email,
         p_tag_ids: topicIds(body.topics),
-        p_ip: request.headers.get('cf-connecting-ip'),
+        p_ip: ip ? visitorKey(ip) : null,
         p_consent_version: CONSENT_VERSION,
     });
     const status: Record<string, number> = { ok: 200, invalid: 400, slow_down: 429, busy: 503, closed: 503 };

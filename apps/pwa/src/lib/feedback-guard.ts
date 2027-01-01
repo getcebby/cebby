@@ -57,9 +57,10 @@ function isSameOrigin(request: Request): boolean {
     }
 }
 
-async function readCappedBody(request: Request): Promise<string | null> {
+/** The body as text, or null when it is over the cap. */
+export async function readCappedBody(request: Request, maxBytes = MAX_BODY_BYTES): Promise<string | null> {
     const declared = Number(request.headers.get('content-length') ?? '0');
-    if (declared > MAX_BODY_BYTES) return null;
+    if (declared > maxBytes) return null;
     if (!request.body) return '';
     // Stop reading as soon as the cap is passed, whatever Content-Length said.
     const reader = request.body.getReader();
@@ -69,7 +70,7 @@ async function readCappedBody(request: Request): Promise<string | null> {
         const { done, value } = await reader.read();
         if (done) break;
         total += value.byteLength;
-        if (total > MAX_BODY_BYTES) {
+        if (total > maxBytes) {
             await reader.cancel();
             return null;
         }

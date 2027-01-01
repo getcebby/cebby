@@ -97,7 +97,7 @@ export function confirmationEmail(input: { token: string; topics: string[]; site
 <p style="margin:0 0 20px">You asked for one email a week with new Cebu tech events about ${escapeHtml(topics)}. It comes on Mondays at 9:00 AM, and only when there is something new.</p>
 <p style="margin:0 0 20px"><a href="${escapeHtml(url)}" style="${BUTTON}">Confirm my email</a></p>
 <p style="margin:0;color:#4d5678">The link works for 48 hours.</p>`,
-            `<p style="margin:0">Didn't ask for this? Ignore it, and you won't get the weekly email.</p>`,
+            `<p style="margin:0">Didn't ask for this? Ignore it, and nothing changes.</p>`,
         ),
         text: `Confirm your email
 
@@ -106,7 +106,7 @@ You asked for one email a week with new Cebu tech events about ${topics}. It com
 Confirm here (the link works for 48 hours):
 ${url}
 
-Didn't ask for this? Ignore it, and you won't get the weekly email.
+Didn't ask for this? Ignore it, and nothing changes.
 `,
     };
 }
