@@ -11,6 +11,9 @@ cleanup() { rm -rf "$work"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+# Put restore scratch files and private logs under the always-cleaned directory too.
+export TMPDIR="$work/tmp"
+mkdir -p "$TMPDIR"
 if ! "$repo/scripts/db-backup/backup.sh" "$work/backup" >"$work/backup.log" 2>&1; then
   echo 'Production dump failed (details withheld)' >&2
   exit 1
