@@ -27,6 +27,20 @@ Production (`cebby-v2`, Supabase Free plan) has no Supabase backups. Free projec
 - **`auth` and `storage`:** both are empty, because Cebby signs people in with Logto. `restore.sh` stops if either ever holds rows.
 - **Secrets outside the database:** see [the last section](#kept-outside-the-backup).
 
+## Pull request migration check
+
+[`db-migration-check.yml`](../../.github/workflows/db-migration-check.yml) checks same-repository PRs that change migrations, database tests, the deploy matrix or these scripts. It also supports manual dispatch. Forks never receive this job, and it does not use `pull_request_target`.
+
+The check takes a fresh read-only dump using `backup.sh`, then uses `rehearse.sh`, `restore.sh` and `verify.sh` to restore and verify it. Before restoring any data it disconnects the database container from all networks, attaches Docker's `none` network, disables cron execution across restarts, and verifies loopback connectivity and failed external connections. Cron definitions are restored for tests, but never executed. All database clients share the isolated network namespace. Isolation failure stops the check before restore.
+
+It restores the recorded migration versions and names, then runs Supabase CLI **3.0.0** `db push` against the copy for each service in the deploy migration matrix's listed order. It does not use `--include-all` or reset history between services. The real deploy currently runs its matrix in parallel; this check cannot reproduce that concurrency. Duplicate numbers, out-of-order versions, invalid SQL and constraints incompatible with existing rows fail with migration filenames. All `services/core/supabase/tests` pgTAP files then run on the migrated copy; none are skipped. `drafts_private_test.sql` now scopes its fixtures by their reserved IDs instead of matching production event names starting with `test `. Other tests explicitly clear health logs/source links or deactivate accounts inside rolled-back transactions; reserved fixture IDs must still be collision-free.
+
+**Production-data exposure:** same-repository PR code executes on a GitHub-hosted runner with a fresh production dump, including personal data and stored credentials. The dump step receives production connection secrets. Only trusted contributors should run such PRs; container isolation is protection against accidental database callbacks, not a sandbox for hostile workflow code. The check suppresses raw backup, CLI and pgTAP output (including notices, errors and assertion diagnostics); only fixed status messages, repository filenames and SQLSTATEs are public. It uploads no data, artifacts or caches. Exit traps and an always-run cleanup step remove the dump, database and volumes, including on failure.
+
+This catches migration/history conflicts and data-dependent SQL failures against a snapshot. It does **not** test deployed Edge Functions, cron end to end, external services, concurrent writes, or lock duration under live production traffic. Backup exclusions still apply. After this workflow merges, update migration PRs (including #129, #133 and #137) from `main` to run it; adding a required branch-protection check is a separate repository-setting decision.
+
+Synthetic regression checks: start an empty local Supabase 17 project named `cebby-synthetic-check`, run `scripts/db-migration-check/isolate.sh supabase_db_cebby-synthetic-check`, then run `python3 scripts/db-migration-check/test.py` with `SUPABASE` pointing to CLI 3.0.0 and `SUPABASE_LINUX_BINARY` pointing to its Linux binary for the Docker architecture. Pre-pull the workflow's client images. These tests never dump or connect to production; they cover success, syntax/column errors, out-of-order and duplicate versions, existing-row constraints, open-egress rejection, and database/volume cleanup after failure. Stop the synthetic source project with `supabase stop --no-backup` afterwards.
+
 ## Get a backup
 
 You need the R2 keys. They're the `R2_BACKUP_*` GitHub secrets, or create a read-only R2 token for `cebby-db-backups` in the Cloudflare dashboard. You can also download files from the dashboard: R2 → `cebby-db-backups` → Objects.

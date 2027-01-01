@@ -11,19 +11,19 @@ INSERT INTO public.events (id, name, start_time, status) VALUES
 
 -- The side tables carry the name (in the slug) and the source link.
 INSERT INTO public.event_slugs (slug, event_id)
-SELECT 'test-slug-' || id, id FROM public.events WHERE name LIKE 'test %' ON CONFLICT DO NOTHING;
+SELECT 'test-slug-' || id, id FROM public.events WHERE id BETWEEN 9000000000001 AND 9000000000004 ON CONFLICT DO NOTHING;
 INSERT INTO public.event_source_links (event_id, source, source_id, url)
-SELECT id, 'manual', 'test-' || id, 'https://example.com/' || id FROM public.events WHERE name LIKE 'test %';
+SELECT id, 'manual', 'test-' || id, 'https://example.com/' || id FROM public.events WHERE id BETWEEN 9000000000001 AND 9000000000004;
 INSERT INTO public.accounts (account_id, name, type, kind) VALUES ('t-host', 'Test host', 'facebook', 'test');
 INSERT INTO public.event_organizers (event_id, account_id)
-SELECT id, 't-host' FROM public.events WHERE name LIKE 'test %';
+SELECT id, 't-host' FROM public.events WHERE id BETWEEN 9000000000001 AND 9000000000004;
 INSERT INTO public.tags (slug, name, kind, is_canonical) VALUES ('test-tag', 'Test tag', 'topic', true);
 INSERT INTO public.event_tags (event_id, tag_id)
-SELECT e.id, t.id FROM public.events e, public.tags t WHERE e.name LIKE 'test %' AND t.slug = 'test-tag';
+SELECT e.id, t.id FROM public.events e, public.tags t WHERE e.id BETWEEN 9000000000001 AND 9000000000004 AND t.slug = 'test-tag';
 
 SET LOCAL ROLE anon;
 SELECT results_eq(
-    $$SELECT name FROM public.events WHERE name LIKE 'test %' ORDER BY id$$,
+    $$SELECT name FROM public.events WHERE id BETWEEN 9000000000001 AND 9000000000004 ORDER BY id$$,
     $$VALUES ('test published'), ('test cancelled')$$,
     'a visitor sees published and cancelled events, never a draft or a hidden one'
 );
@@ -36,14 +36,14 @@ SELECT results_eq(
 
 SET LOCAL ROLE authenticated;
 SELECT results_eq(
-    $$SELECT name FROM public.events WHERE name LIKE 'test %' ORDER BY id$$,
+    $$SELECT name FROM public.events WHERE id BETWEEN 9000000000001 AND 9000000000004 ORDER BY id$$,
     $$VALUES ('test published'), ('test cancelled')$$,
     'being signed in does not change that'
 );
 
 SET LOCAL ROLE service_role;
 SELECT is(
-    (SELECT count(*) FROM public.events WHERE name LIKE 'test %'), 4::bigint,
+    (SELECT count(*) FROM public.events WHERE id BETWEEN 9000000000001 AND 9000000000004), 4::bigint,
     'the admin still sees all four'
 );
 

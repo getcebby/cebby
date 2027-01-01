@@ -26,9 +26,19 @@ major_version = 17
 enabled = false
 EOF
 
-stop_db() { (cd "$work" && $SUPABASE stop --no-backup >/dev/null 2>&1) || true; }
+stop_db() {
+  if [ -n "${MIGRATION_CHECK_REPO:-}" ]; then
+    # A timed-out docker client can leave its container alive.
+    for client in $(docker ps -aq --filter label=cebby-migration-check); do
+      docker rm -f "$client" >/dev/null 2>&1 || true
+    done
+  fi
+  (cd "$work" && $SUPABASE stop --no-backup >/dev/null 2>&1) || true
+}
 cleanup() { stop_db; rm -rf "$work"; }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 log "starting a throwaway Supabase database on port $port"
 stop_db # a leftover from an interrupted run would block the start
@@ -41,6 +51,17 @@ url="postgresql://postgres:postgres@127.0.0.1:$port/postgres"
 # Error codes only: psql messages can quote row data, and CI logs are public. To see a
 # failing restore in full, run restore.sh directly against the rehearsal database.
 export PSQL_VERBOSITY=sqlstate
+if [ -n "${MIGRATION_CHECK_REPO:-}" ]; then
+  # The check owns the dump and suppresses all restore/verification output.
+  # Isolation must be established BEFORE any production data is restored.
+  export DB_CONTAINER=supabase_db_cebby-restore-rehearsal
+  "$MIGRATION_CHECK_REPO/scripts/db-migration-check/isolate.sh" "$DB_CONTAINER"
+  url="postgresql://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable"
+  "$DB_BACKUP_DIR/restore.sh" "$dir" "$url" --with-cron >"$work/restore.log" 2>&1 || die "restore failed (details withheld)"
+  "$DB_BACKUP_DIR/verify.sh" "$dir" "$url" --with-cron >"$work/verify.log" 2>&1 || die "restore verification failed (details withheld)"
+  python3 "$MIGRATION_CHECK_REPO/scripts/db-migration-check/check.py" "$dir" "$url"
+  exit
+fi
 "$DB_BACKUP_DIR/restore.sh" "$dir" "$url"
 "$DB_BACKUP_DIR/verify.sh" "$dir" "$url"
 log "rehearsal passed"

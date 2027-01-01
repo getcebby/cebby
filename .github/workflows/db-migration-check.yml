@@ -1,0 +1,49 @@
+name: Check migrations on production copy
+
+on:
+  pull_request:
+    paths:
+      - 'services/*/supabase/migrations/**'
+      - 'services/core/supabase/tests/**'
+      - 'scripts/db-migration-check/**'
+      - 'scripts/db-backup/**'
+      - '.github/workflows/db-migration-check.yml'
+      - '.github/workflows/deploy-services.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrations:
+    name: Production-copy migrations
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.0.0
+      - name: Preload offline clients
+        run: |
+          docker pull postgres:17-alpine >/dev/null
+          docker pull public.ecr.aws/supabase/pg_prove:3.36 >/dev/null
+          docker pull debian:bookworm-slim >/dev/null
+      - name: Restore, isolate, migrate and test
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_ID }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: scripts/db-migration-check/run.sh
+      - name: Remove production copy
+        if: always()
+        run: |
+          for client in $(docker ps -aq --filter label=cebby-migration-check); do
+            docker rm -f "$client" >/dev/null 2>&1 || true
+          done
+          docker rm -fv supabase_db_cebby-restore-rehearsal >/dev/null 2>&1 || true
+          docker volume rm supabase_db_cebby-restore-rehearsal >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/cebby-migration-check"
