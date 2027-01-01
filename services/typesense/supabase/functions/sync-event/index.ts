@@ -1,3 +1,4 @@
+import { requireInternalCall } from '@service/core/supabase/shared/internal-call.ts';
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import Typesense from 'npm:typesense@2';
@@ -80,6 +81,9 @@ async function upsertToTypesense(
 }
 
 Deno.serve(async (req) => {
+    const denied = await requireInternalCall(req);
+    if (denied) return denied;
+
     if (req.method !== 'POST') {
         return new Response('Method not allowed', { status: 405 });
     }
