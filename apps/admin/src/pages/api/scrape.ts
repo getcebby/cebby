@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { SUPABASE_SERVICE_ROLE_KEY } from 'astro:env/server';
 import { isEventbriteHost } from '../../lib/eventbrite-url';
 
 export const prerender = false;
@@ -129,7 +130,7 @@ async function callEdgeFunction(
     body: Record<string, string>,
 ): Promise<{ ok: boolean; httpStatus: number; payload: ScrapeResponse | null }> {
     const supaUrl = import.meta.env.PUBLIC_SUPABASE_URL;
-    const serviceKey = import.meta.env.SUPABASE_SERVICE_ROLE_KEY;
+    const serviceKey = SUPABASE_SERVICE_ROLE_KEY;
     if (!supaUrl || !serviceKey) {
         return { ok: false, httpStatus: 500, payload: { error: 'admin missing supabase env' } };
     }

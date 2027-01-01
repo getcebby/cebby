@@ -1,4 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
+import { ADMIN_PASSWORD } from 'astro:env/server';
 
 /**
  * HTTP basic auth gate. The admin app is for the single operator — there's no
@@ -8,7 +9,7 @@ import { defineMiddleware } from 'astro:middleware';
  * Uses 401 + WWW-Authenticate so the browser shows its native auth dialog.
  */
 export const onRequest = defineMiddleware(async (context, next) => {
-    const expected = import.meta.env.ADMIN_PASSWORD;
+    const expected = ADMIN_PASSWORD;
     if (!expected) {
         return new Response(
             'Server misconfigured: ADMIN_PASSWORD not set in .env',

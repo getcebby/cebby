@@ -2,8 +2,7 @@
 
 interface ImportMetaEnv {
     readonly PUBLIC_SUPABASE_URL: string;
-    readonly SUPABASE_SERVICE_ROLE_KEY: string;
-    readonly ADMIN_PASSWORD: string;
+    readonly PUBLIC_PWA_ORIGIN?: string;
 }
 
 interface ImportMeta {
