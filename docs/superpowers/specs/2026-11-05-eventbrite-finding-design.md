@@ -207,7 +207,6 @@ One PR from `feat/eventbrite-finding`. Merging deploys the Eventbrite functions 
 - The page cap for E1 pagination.
 - How per-event import failures are recorded.
 - Where the admin edit controls live.
-- Whether to remove the unused `cron-sync-eventbrite-organizers` stub.
 - The exact Cebu matcher wiring.
 - Whether to store `Asia/Manila` instead of an organizer-default timezone for Cebu venues.
 - *Parent session's call:* online events from a Cebu-based organizer carry Cebu as their city, region and country, the way Luma tags online events from a Cebu calendar (`lumautils.ts`, calendar `geo_*`). Then the site's city filter still finds them.

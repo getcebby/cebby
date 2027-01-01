@@ -161,7 +161,6 @@ Each service is a Deno-runtime Supabase Edge Function bundle with its own `supab
 supabase/functions/
 ├── fb-scraper/                       # Manual: POST a FB event URL → upsert
 │   └── index.ts
-├── cron-sync-facebook-accounts/      # Cron: iterate active accounts daily
 │   └── index.ts
 ├── retrieve-and-sync-to-db-events/   # Cron helper: batch process feeds
 │   └── index.ts
@@ -196,7 +195,6 @@ Pulls events from lu.ma without using Luma's paid API. Extracts the `__NEXT_DATA
 supabase/functions/
 ├── luma-scraper/                          # Manual: POST { url } → upsert one event
 │   └── index.ts
-├── cron-sync-luma-calendars/              # Cron: iterate active Luma accounts, fan out
 │   └── index.ts
 ├── retrieve-and-sync-to-db-luma-events/   # Per-account batch processor
 │   └── index.ts
@@ -389,12 +387,12 @@ This is the canonical pattern — mirror the `services/facebook/` structure:
 3. **Service scaffold** — `services/luma/` with:
    - `package.json`, `deno.json`, `import_map.json`
    - `supabase/functions/luma-scraper/index.ts` — manual one-off ingestion
-   - `supabase/functions/cron-sync-luma-calendars/index.ts` — periodic sync
+   - `supabase/functions/retrieve-and-sync-to-db-luma-events/index.ts` — per-account periodic sync
    - `_shared/lumautils.ts` — common API/scraping logic
 4. **Shared imports** — pull types + client from `@service/core/supabase/shared`
 5. **Upsert pattern** — write events with `source: 'luma'`, `source_id: <luma event id>`. The `(source, source_id)` pair handles dedup.
 6. **Deploy wiring** — `.github/workflows/deploy-services.yml` already triggers on `services/**` changes; verify the matrix includes the new dir or add it explicitly.
-7. **Cron schedule** — add a pg_cron job in a new migration that pings the function URL, mirroring how `cron-sync-facebook-accounts` is wired.
+7. **Cron schedule** — schedule `private.fan_out_account_syncs` to invoke the per-account function through pg_net.
 
 ---
 

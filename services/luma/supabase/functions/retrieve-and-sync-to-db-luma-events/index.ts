@@ -1,3 +1,5 @@
+import { resolveSyncAccount } from '@service/core/supabase/shared/sync-account.ts';
+import { lookupAccountRow } from '@service/core/supabase/shared/sync-account-db.ts';
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { Account, IngestEvent } from '@service/core/supabase/shared/types.ts';
 import {
@@ -143,7 +145,11 @@ Deno.serve(async (req) => {
     // Whether this account's listing page was read, for the status page's finding line.
     const run: FindingRun = { line: null, pageRead: null };
     try {
-        account = await req.json() as Account;
+        const resolved = await resolveSyncAccount(await req.json().catch(() => null), 'luma', lookupAccountRow);
+        if ('error' in resolved) {
+            return Response.json({ error: resolved.error }, { status: resolved.status });
+        }
+        account = resolved.account;
         const activeAccount = account;
 
         // Await synchronously. EdgeRuntime.waitUntil silently aborted the

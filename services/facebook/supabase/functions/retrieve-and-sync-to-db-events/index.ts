@@ -1,3 +1,5 @@
+import { resolveSyncAccount } from '@service/core/supabase/shared/sync-account.ts';
+import { lookupAccountRow } from '@service/core/supabase/shared/sync-account-db.ts';
 // Function version marker — bump to force all Deno isolates to refresh
 // after a deploy. Without this, supabase can keep stale isolates serving
 // the old bundled code for hours after the new deploy lands, which we hit
@@ -447,7 +449,11 @@ Deno.serve(async (req) => {
     // Which finding line this account feeds (partner or watched) and whether its listing was read.
     const run: FindingRun = { line: null, pageRead: null };
     try {
-        account = await req.json() as Account;
+        const resolved = await resolveSyncAccount(await req.json().catch(() => null), 'facebook', lookupAccountRow);
+        if ('error' in resolved) {
+            return Response.json({ error: resolved.error }, { status: resolved.status });
+        }
+        account = resolved.account;
         const activeAccount = account;
 
         // Synchronous — see retrieve-and-sync-to-db-luma-events for rationale.

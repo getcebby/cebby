@@ -47,7 +47,6 @@ Tests: `pnpm --filter @service/eventbrite test`. The fixtures in
 | --- | --- |
 | `eventbrite-scraper` | Manual single-URL ingest (admin `/scrape`) |
 | `retrieve-and-sync-to-db-eventbrite-events` | Per-organizer sync, called by pg_cron's fan-out |
-| `cron-sync-eventbrite-organizers` | Unused manual orchestrator (pg_cron fans out instead) |
 | `accounts.type` | `eventbrite` |
 | `accounts.kind` | `eventbrite_organizer` |
 | `accounts.account_id` | Eventbrite organizer id (what the sync reads) |
