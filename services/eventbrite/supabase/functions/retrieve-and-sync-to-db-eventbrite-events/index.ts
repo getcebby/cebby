@@ -1,4 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
 import { supabase } from '@service/core/supabase/shared/client.ts';
 import { recordServiceHealthEvent } from '@service/core/supabase/shared/service-health.ts';
 import { planOrganizerImports } from '../_shared/discovery.ts';
@@ -31,6 +32,10 @@ async function lookupAccount(accountId: string): Promise<AccountRow | null> {
 }
 
 Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'retrieve-and-sync-to-db-eventbrite-events');
+    if (denied) return denied;
+
     const body = await req.json().catch(() => null);
     // Awaited, as in the Meetup and Luma crons: EdgeRuntime.waitUntil is
     // aborted when the call comes from pg_net's fan-out.

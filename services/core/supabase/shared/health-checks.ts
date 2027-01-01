@@ -229,8 +229,9 @@ export function findingMetadata(
 
 /**
  * Answers a check-only scraper request. The samples come from `loadSamples`
- * (the database's own pick), never from the request, so a caller holding the
- * public anon key can trigger an honest check but can't choose what it reads.
+ * (the database's own pick), never from the request, so even an internal
+ * caller (shared/internal-call.ts) can trigger an honest check but can't choose
+ * what it reads.
  * Records one health row through `record` and returns the result as JSON.
  */
 export async function linkCheckResponse(

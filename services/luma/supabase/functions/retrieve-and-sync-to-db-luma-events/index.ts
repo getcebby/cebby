@@ -1,4 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
+import { resolveSyncAccount } from '@service/core/supabase/shared/sync-account.ts';
+import { lookupAccountRow } from '@service/core/supabase/shared/sync-account-db.ts';
 import { Account, IngestEvent } from '@service/core/supabase/shared/types.ts';
 import {
     findOrCreateAccount,
@@ -139,11 +142,23 @@ async function processCalendar(account: Account, run: FindingRun) {
 }
 
 Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'retrieve-and-sync-to-db-luma-events');
+    if (denied) return denied;
+
     let account: Account | null = null;
     // Whether this account's listing page was read, for the status page's finding line.
     const run: FindingRun = { line: null, pageRead: null };
     try {
-        account = await req.json() as Account;
+        // The body only names the account; the row itself comes from the database.
+        const resolved = await resolveSyncAccount(await req.json().catch(() => null), 'luma', lookupAccountRow);
+        if ('error' in resolved) {
+            return new Response(JSON.stringify({ error: resolved.error }), {
+                status: resolved.status,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
+        account = resolved.account;
         const activeAccount = account;
 
         // Await synchronously. EdgeRuntime.waitUntil silently aborted the

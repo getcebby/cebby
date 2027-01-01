@@ -1,4 +1,7 @@
 // Function version marker — bump to force all Deno isolates to refresh
+import { refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
+import { resolveSyncAccount } from '@service/core/supabase/shared/sync-account.ts';
+import { lookupAccountRow } from '@service/core/supabase/shared/sync-account-db.ts';
 // after a deploy. Without this, supabase can keep stale isolates serving
 // the old bundled code for hours after the new deploy lands, which we hit
 // when the host-membership guard from 9df63d3 was bypassed by half of
@@ -443,11 +446,23 @@ async function processEvents(account: Account, run: FindingRun) {
 }
 
 Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'retrieve-and-sync-to-db-events');
+    if (denied) return denied;
+
     let account: Account | null = null;
     // Which finding line this account feeds (partner or watched) and whether its listing was read.
     const run: FindingRun = { line: null, pageRead: null };
     try {
-        account = await req.json() as Account;
+        // The body only names the account; the row itself comes from the database.
+        const resolved = await resolveSyncAccount(await req.json().catch(() => null), 'facebook', lookupAccountRow);
+        if ('error' in resolved) {
+            return new Response(JSON.stringify({ error: resolved.error }), {
+                status: resolved.status,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
+        account = resolved.account;
         const activeAccount = account;
 
         // Synchronous — see retrieve-and-sync-to-db-luma-events for rationale.

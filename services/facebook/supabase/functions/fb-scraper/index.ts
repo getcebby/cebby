@@ -1,4 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
 import { type EventData, scrapeFbEvent, scrapeFbEventFromFbid } from '../_shared/fb-event-scraper/index.ts';
 import {
     geocodeEventLocations,
@@ -66,6 +67,10 @@ async function processEvent({ url, id }: { url: string; id: string }) {
 }
 
 Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'fb-scraper');
+    if (denied) return denied;
+
     if (req.method !== 'POST') {
         return new Response('Method not allowed', { status: 405 });
     }

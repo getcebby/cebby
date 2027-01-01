@@ -1,4 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { refuseExternalCall } from '@service/core/supabase/shared/internal-call-db.ts';
 import { handleLinkCheck } from '@service/core/supabase/shared/link-check-endpoint.ts';
 import { parseEventbriteEventUrl, probeEventbriteEventPage } from '../_shared/eventbriteutils.ts';
 import { importEventbriteEvent } from '../_shared/import-event.ts';
@@ -14,6 +15,10 @@ function json(body: unknown, status = 200): Response {
 }
 
 Deno.serve(async (req) => {
+    // Internal callers only, checked before anything else (shared/internal-call.ts).
+    const denied = await refuseExternalCall(req, 'eventbrite-scraper');
+    if (denied) return denied;
+
     if (req.method !== 'POST') {
         return new Response('Method not allowed', { status: 405 });
     }
