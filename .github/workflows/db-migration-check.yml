@@ -32,6 +32,20 @@ jobs:
           docker pull postgres:17-alpine >/dev/null
           docker pull public.ecr.aws/supabase/pg_prove:3.36 >/dev/null
           docker pull debian:bookworm-slim >/dev/null
+      - name: Resolve and verify offline CLI
+        run: |
+          # setup-cli can install an npm Node shim; mount its native binary instead.
+          # shellcheck disable=SC2016 # interpolation belongs to JavaScript
+          binary="$(node -e '
+            const fs = require("node:fs"), path = require("node:path");
+            const entry = fs.realpathSync(process.argv[1]);
+            const native = fs.readFileSync(entry).subarray(0, 4).equals(Buffer.from([127, 69, 76, 70]));
+            const pkg = native ? null : require("node:module").createRequire(entry).resolve(`@supabase/cli-linux-${process.arch}/package.json`);
+            console.log(native ? entry : path.join(path.dirname(pkg), "bin", "supabase"));
+          ' "$(command -v supabase)")"
+          docker run --rm --network none -v "$binary:/usr/local/bin/supabase:ro" \
+            --entrypoint /usr/local/bin/supabase debian:bookworm-slim --version | grep -Fx '3.0.0'
+          printf 'SUPABASE_LINUX_BINARY=%s\n' "$binary" >> "$GITHUB_ENV"
       - name: Restore, isolate, migrate and test
         env:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_ID }}
