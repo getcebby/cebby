@@ -67,6 +67,7 @@ def main():
 
         def cli(*args):
             return run(["docker", "run", "--rm", "--label", "cebby-migration-check", "--network", f"container:{container}",
+                        "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
                         "-v", f"{binary}:/usr/local/bin/supabase:ro",
                         "-v", f"{stage}:/work", "-w", "/work", "--entrypoint", "/usr/local/bin/supabase", image,
                         *args, f"--remote={url}", "--yes"])

@@ -60,4 +60,4 @@ jobs:
           done
           docker rm -fv supabase_db_cebby-restore-rehearsal >/dev/null 2>&1 || true
           docker volume rm supabase_db_cebby-restore-rehearsal >/dev/null 2>&1 || true
-          rm -rf "$RUNNER_TEMP/cebby-migration-check"
+          sudo rm -rf "$RUNNER_TEMP/cebby-migration-check"
