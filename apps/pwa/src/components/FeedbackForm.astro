@@ -156,6 +156,8 @@
 </style>
 
 <script>
+    import { withoutHash } from '../lib/page-address';
+
     const modal = document.getElementById('feedback-modal');
     const form = document.getElementById('feedback-form') as HTMLFormElement | null;
     const messageInput = document.getElementById('feedback-message') as HTMLTextAreaElement | null;
@@ -194,14 +196,14 @@
         const feedbackCategory = trigger?.getAttribute('data-feedback-category') || 'general';
 
         return {
-            pageUrl: window.location.href,
+            pageUrl: withoutHash(window.location.href),
             pagePath: `${url.pathname}${url.search}`,
             pageTitle,
             eventSlug,
             eventTitle: eventSlug ? pageHeading || pageTitle?.replace(/\s+-\s+cebby$/i, '') : undefined,
             feedbackCategory,
             triggerLabel: compactText(trigger?.textContent),
-            referrer: document.referrer || undefined,
+            referrer: withoutHash(document.referrer) || undefined,
             viewport: `${window.innerWidth}x${window.innerHeight}`,
             devicePixelRatio: window.devicePixelRatio,
             language: navigator.language,

@@ -303,6 +303,14 @@ enabled = false
 # Obtain from https://clerk.com/setup/supabase
 # domain = "example.clerk.accounts.dev"
 
+# Called from outside, without a Supabase key. The webhook checks Resend's signature,
+# and an unsubscribe needs the token from the email.
+[functions.event-alerts-webhook]
+verify_jwt = false
+
+[functions.event-alerts-unsubscribe]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Configure one of the supported request policies: `oneshot`, `per_worker`.

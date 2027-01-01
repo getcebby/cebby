@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "deno test --no-config --node-modules-dir=none --import-map=supabase/functions/import_map.json tests/",
+    "typecheck": "deno check --import-map=supabase/functions/import_map.json supabase/functions/event-alerts/index.ts supabase/functions/event-alerts-webhook/index.ts supabase/functions/event-alerts-unsubscribe/index.ts",
     "deploy": "npx supabase functions deploy"
   },
   "keywords": [],

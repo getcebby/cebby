@@ -11,11 +11,13 @@ const buildDate = __DATE__;
 export interface Props {
     title?: string;
     showFooter?: boolean;
+    /** Off on pages whose address holds a secret, like the links in an email. */
+    analytics?: boolean;
     /** detailsVersion of the events on the page, so a saved copy knows when they changed. */
     detailsVersion?: string;
 }
 
-const { title = 'cebby', showFooter = false, detailsVersion } = Astro.props;
+const { title = 'cebby', showFooter = false, analytics = true, detailsVersion } = Astro.props;
 ---
 
 <!doctype html>
@@ -803,7 +805,7 @@ const { title = 'cebby', showFooter = false, detailsVersion } = Astro.props;
         </script>
 
         {
-            import.meta.env.PROD && (
+            import.meta.env.PROD && analytics && (
                 <script
                     defer
                     src="https://stats.gocebby.com/script.js"

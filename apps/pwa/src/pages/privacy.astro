@@ -11,6 +11,7 @@ const metaDescription = 'Privacy Policy for Cebby - Learn how we collect, use, a
 const contents = [
     { id: 'introduction', title: '1. Introduction' },
     { id: 'information-we-collect', title: '2. Information We Collect' },
+    { id: 'weekly-email', title: '2.3 The Weekly Email' },
     { id: 'how-we-use-your-information', title: '3. How We Use Your Information' },
     { id: 'data-storage-and-security', title: '4. Data Storage and Security' },
     { id: 'cookies-and-local-storage', title: '5. Cookies and Local Storage' },
@@ -31,7 +32,7 @@ const contents = [
 
     <Reading contents={contents}>
         {/* The day the wording last changed. Update it with the text. */}
-        <p class="soft">Last updated: August 12, 2025</p>
+        <p class="soft">Last updated: December 24, 2026</p>
         <section id="introduction">
             <h2>1. Introduction</h2>
             <p>
@@ -59,6 +60,29 @@ const contents = [
                 <li>Operating system and platform</li>
                 <li>Information about your visit, including pages viewed and how you navigate the site</li>
             </ul>
+        </section>
+
+        <section id="weekly-email">
+            <h3>2.3 The Weekly Email</h3>
+            <p>If you sign up for the weekly email, we store:</p>
+            <ul>
+                <li>Your email address and the topics you picked</li>
+                <li>When you confirmed, and which version of the sign-up form you agreed to</li>
+                <li>Which events we emailed you, so you don't get the same one twice</li>
+            </ul>
+            <p>
+                We use these only to send that email. We don't track whether you open it or what you click. We also keep a
+                scrambled form of your IP address for up to two days, to stop bots from signing people up.
+            </p>
+            <p>
+                Resend, our email provider, receives your address and the email so it can deliver it. It tells us if an email
+                bounced or was marked as spam. When that happens we stop sending and keep the address on a do-not-send list.
+            </p>
+            <p>
+                If you never confirm, we delete your address within about ten days. If you unsubscribe, emails stop right away
+                and we delete your address and history within 30 days. Our database backups can hold a copy for up to 90
+                days more. Every email has a link to change your topics or unsubscribe.
+            </p>
         </section>
 
         <section id="how-we-use-your-information">

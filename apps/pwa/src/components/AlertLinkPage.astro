@@ -1,0 +1,55 @@
+---
+/**
+ * A page an email links to. Each [data-state] part is written for one answer from the server, and
+ * scripts/alerts.ts shows the one that fits. Opening the page changes nothing: only a button does,
+ * because mail apps open links to check them. No analytics here, since the address holds the link's token.
+ */
+import Layout from '../layouts/Layout.astro';
+import AppHeader from './AppHeader.astro';
+import SEO from './SEO.astro';
+
+interface Props {
+    title: string;
+    purpose: 'confirm' | 'manage' | 'unsubscribe';
+}
+
+const { title, purpose } = Astro.props;
+---
+
+<Layout title={`${title} — cebby`} showFooter={true} analytics={false}>
+    <Fragment slot="head">
+        <SEO title={`${title} — cebby`} description="A page for people who get Cebby's weekly email." noindex={true} />
+    </Fragment>
+    <AppHeader title={title} />
+    <main class="page" data-alert-page={purpose}>
+        <div class="nothing" data-state="loading">
+            <p>Checking your link…</p>
+            <noscript><p>This page needs JavaScript.</p></noscript>
+        </div>
+        <slot />
+        <div class="nothing" data-state="error" tabindex="-1" hidden>
+            <h2>This didn't load</h2>
+            <p>Reload the page to try again.</p>
+        </div>
+    </main>
+</Layout>
+
+<style>
+    main :global([data-state]) {
+        outline: none;
+    }
+    main :global([data-state][hidden]) {
+        display: none;
+    }
+    main :global([data-alert-status]) {
+        font-weight: 700;
+        color: var(--ink);
+    }
+    main :global([data-alert-status]:empty) {
+        display: none;
+    }
+</style>
+
+<script>
+    import '../scripts/alerts';
+</script>
